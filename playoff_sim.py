@@ -20,8 +20,8 @@ def week_stats(top10, w_idx):
         games += g
         for k in tot:
             tot[k] += p[k] * g
-    tot["FG%"] = tot["FGM"] / tot["FGA"]
-    tot["FT%"] = tot["FTM"] / tot["FTA"]
+    tot["FG%"] = (tot["FGM"] / tot["FGA"]) if tot["FGA"] > 0 else 0.0
+    tot["FT%"] = (tot["FTM"] / tot["FTA"]) if tot["FTA"] > 0 else 0.0
     return tot, games
 
 for w_idx, w_name in [(0, "W19 (QF)"), (1, "W20 (SF)"), (2, "W21 (Finals)")]:

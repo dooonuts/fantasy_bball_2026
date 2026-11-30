@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+import os
 from collections import defaultdict
 
 CATS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FG%", "FT%", "TO"]
@@ -20,8 +21,10 @@ def norm_name(s):
     s = s.replace(".", "").replace("'", "")
     return ALIASES.get(s, s)
 
-with open("hashtag_top300.csv") as f:
-    ht_rows = list(csv.DictReader(f))
+ht_rows = []
+if os.path.exists("hashtag_top300.csv"):
+    with open("hashtag_top300.csv") as f:
+        ht_rows = list(csv.DictReader(f))
 
 ht_by_name = {}
 ht_list = []
@@ -51,10 +54,13 @@ for r in ht_rows:
     ht_list.append(p)
     ht_by_name[norm_name(p["name"])] = p
 
-# Compute Punt-3 Z-scores using full 300-player Hashtag baseline
+# Compute Punt-3 Z-scores using full 300-player Hashtag baseline (safe fallback if not uploaded yet)
 top200 = ht_list
-lg_fg = sum(p["FGM"] for p in top200) / sum(p["FGA"] for p in top200)
-lg_ft = sum(p["FTM"] for p in top200) / sum(p["FTA"] for p in top200)
+if top200:
+    lg_fg = sum(p["FGM"] for p in top200) / max(1e-9, sum(p["FGA"] for p in top200))
+    lg_ft = sum(p["FTM"] for p in top200) / max(1e-9, sum(p["FTA"] for p in top200))
+else:
+    lg_fg, lg_ft = 0.47, 0.78
 
 def cat_val(p, c):
     if c == "FG%": return (p["FG%"] - lg_fg) * p["FGA"]
@@ -63,11 +69,14 @@ def cat_val(p, c):
 
 means, stds = {}, {}
 for c in CATS:
-    vals = [cat_val(p, c) for p in top200]
-    m = sum(vals) / len(vals)
-    v = sum((x - m) ** 2 for x in vals) / len(vals)
-    means[c] = m
-    stds[c] = math.sqrt(v)
+    if top200:
+        vals = [cat_val(p, c) for p in top200]
+        m = sum(vals) / len(vals)
+        v = sum((x - m) ** 2 for x in vals) / len(vals)
+        means[c] = m
+        stds[c] = math.sqrt(v) or 1.0
+    else:
+        means[c], stds[c] = 0.0, 1.0
 
 for p in ht_list:
     z = {}
@@ -120,8 +129,8 @@ for t in league["teams"]:
         "BLK": sum(p["BLK"] for p in top10),
         "3PM": sum(p["3PM"] for p in top10),
         "TO": sum(p["TO"] for p in top10),
-        "FG%": sum(p["FGM"] for p in top10) / sum(p["FGA"] for p in top10),
-        "FT%": sum(p["FTM"] for p in top10) / sum(p["FTA"] for p in top10),
+        "FG%": (sum(p["FGM"] for p in top10) / sum(p["FGA"] for p in top10)) if sum(p["FGA"] for p in top10) > 0 else 0.0,
+        "FT%": (sum(p["FTM"] for p in top10) / sum(p["FTA"] for p in top10)) if sum(p["FTA"] for p in top10) > 0 else 0.0,
     }
     rec = t.get("record", {}).get("overall", {})
     team_rows.append({
@@ -188,9 +197,9 @@ for _, ab, pout, pin, mg, og, oc in t1:
 
 print("\n=== HASHTAG-BASED 2-FOR-1 CONSOLIDATION TRADES ===")
 # Best active FA on Hashtag for Punt3
-best_fa = max([p for p in fas if p["rank"] <= 250], key=lambda x: x["z_punt3"])
+best_fa = max([p for p in fas if p["rank"] <= 250], key=lambda x: x["z_punt3"], default=None)
 t2 = []
-for opp in team_rows:
+for opp in (team_rows if best_fa else []):
     if opp["id"] == 20: continue
     opp_core = sorted(CATS, key=lambda c: opp["ranks"][c])[:5]
     opp_worst = opp["top10"][-1]

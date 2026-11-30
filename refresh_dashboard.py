@@ -683,7 +683,7 @@ def build_and_inject():
             })
 
     extras.sort(key=lambda x: x["ht"], reverse=True)
-    extra_rk = max(p["rank"] for p in ht_list) + 1
+    extra_rk = max((p["rank"] for p in ht_list), default=0) + 1
     for ex in extras:
         ex["rk"] = extra_rk
         players_out.append(ex)

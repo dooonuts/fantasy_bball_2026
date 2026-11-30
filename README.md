@@ -58,7 +58,7 @@ python3 refresh_dashboard.py
   - Injects `DATA` and `tailwind_compiled.css` into `fantasy_dashboard.html`.
 - **`fetch_league.py`** — Pulls `mTeam`, `mRoster`, `mMatchup`, `mMatchupScore`, `mSettings`, `mStandings`, and `kona_player_info` from ESPN Fantasy API into `league_data.json` and `players_data.json` (reads `ESPN_S2` from environment).
 - **`fetch_schedule.py`** — Fetches the NBA regular-season pro schedule into `nba_schedule.json`.
-- **`import_hashtag.py`** — Imports Hashtag Basketball projections from `hashtag_top300.csv`.
+- **`import_hashtag.py`** — Optional: generates `hashtag_top300.csv` locally only when you upload/paste Hashtag Basketball projections (not stored in Git).
 - **`serve_dashboard.py`** — Local HTTP server for interactive dashboard use and refresh triggers.
 
 ### Dashboard (`fantasy_dashboard.html`)
