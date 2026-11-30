@@ -963,6 +963,38 @@ def build_and_inject():
             past_team_weeks.append((mp_i, mm["away_id"], mm["away_live"]))
     stat_consistency = compute_stat_consistency(past_team_weeks)
 
+    def compute_cat_corr(week_team_rows):
+        if len(week_team_rows) < 5:
+            return None
+        by_wk = defaultdict(list)
+        for mp_i, tid_i, tw in week_team_rows:
+            by_wk[mp_i].append((tid_i, tw))
+        wk_pts = {mp_i: sum(tw.get("PTS", 0.0) for _, tw in arr) / len(arr) for mp_i, arr in by_wk.items()}
+        med_pts = sorted(wk_pts.values())[len(wk_pts) // 2] or 1.0
+        rows_n = []
+        for mp_i, arr in by_wk.items():
+            fac = (wk_pts[mp_i] / med_pts) or 1.0
+            for _, tw in arr:
+                rows_n.append({c: (float(tw.get(c, 0.0) or 0.0) if "%" in c else float(tw.get(c, 0.0) or 0.0) / fac) for c in CATS})
+        n = len(rows_n)
+        means_c = {c: sum(r[c] for r in rows_n) / n for c in CATS}
+        stds_c = {c: math.sqrt(sum((r[c] - means_c[c]) ** 2 for r in rows_n) / n) for c in CATS}
+        corr_m, cov_m = [], []
+        for c1 in CATS:
+            cr, cvr = [], []
+            for c2 in CATS:
+                cov_v = sum((r[c1] - means_c[c1]) * (r[c2] - means_c[c2]) for r in rows_n) / n
+                denom = stds_c[c1] * stds_c[c2]
+                r_v = (cov_v / denom) if denom > 0 else 0.0
+                cr.append(round(r_v, 2))
+                cvr.append(round(cov_v, 4 if ("%" in c1 and "%" in c2) else (3 if ("%" in c1 or "%" in c2) else 1)))
+            corr_m.append(cr)
+            cov_m.append(cvr)
+        return {"n": n, "corr": corr_m, "cov": cov_m}
+
+    cat_corr_27 = compute_cat_corr(past_team_weeks)
+    cat_corr_26 = None
+
     stat_consistency_2026 = []
     hist_2026_path = os.path.join(ROOT, "espn_2026_history.json")
     if os.path.exists(hist_2026_path):
@@ -980,8 +1012,10 @@ def build_and_inject():
                     if tid_i and (sd.get("cumulativeScore") or {}).get("scoreByStat"):
                         tw26.append((mp_i, int(tid_i), extract_cumulative(sd)))
             stat_consistency_2026 = compute_stat_consistency(tw26)
+            cat_corr_26 = compute_cat_corr(tw26)
         except Exception:
             stat_consistency_2026 = []
+            cat_corr_26 = None
 
     # 20-Team VORP & Availability-Adjusted Value
     healthy_fas = [p for p in players_out if p.get("tid", 0) == 0 and (not p.get("inj") or p["inj"] == "ACTIVE")]
@@ -1124,6 +1158,8 @@ def build_and_inject():
         "other_weeks": other_weeks,
         "stat_consistency": stat_consistency,
         "stat_consistency_2026": stat_consistency_2026,
+        "cat_corr_27": cat_corr_27,
+        "cat_corr_26": cat_corr_26,
         "nba_defense": nba_defense,
         "playoff_sched_health": playoff_sched_health,
         "sos_standings": sos_standings,

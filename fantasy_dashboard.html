@@ -944,6 +944,19 @@
             <tbody id="opps-stat-tbody"></tbody>
           </table>
         </div>
+        <div class="pt-3 border-t border-[var(--border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">9-CAT Category Correlation &amp; Covariance Matrix</h3>
+              <p id="stat-corr-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Standardized covariance (Pearson r from −1.00 to +1.00) across schedule-normalized team-weeks. Hover any cell for raw covariance. (TO = raw turnovers committed.)</p>
+            </div>
+            <div class="flex items-center gap-1 text-xs">
+              <button onclick="setStatCorrSeason('27')" id="corr-s-27" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2026–27</button>
+              <button onclick="setStatCorrSeason('26')" id="corr-s-26" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2025–26</button>
+            </div>
+          </div>
+          <div id="stat-corr-wrap" class="overflow-x-auto"></div>
+        </div>
       </div>
 
       <div id="opps-panel-waiver"
@@ -1559,6 +1572,7 @@
       </tr>`;
         }).join("") || `<tr><td colspan="12" class="py-4 text-center text-[var(--muted-foreground)]">No completed weeks available yet.</td></tr>`;
       }
+      renderStatCorrMatrix();
 
       const outByNba = {};
       DATA.players.forEach(p => {
@@ -1849,6 +1863,48 @@
       }).join("")}
     </tbody>
   </table>`;
+    }
+
+    let statCorrSeason = "27";
+    function setStatCorrSeason(s) {
+      statCorrSeason = s;
+      renderStatCorrMatrix();
+    }
+    function renderStatCorrMatrix() {
+      const wrap = document.getElementById("stat-corr-wrap");
+      const sub = document.getElementById("stat-corr-sub");
+      ["27", "26"].forEach(k => {
+        const b = document.getElementById("corr-s-" + k);
+        if (!b) return;
+        b.className = k === statCorrSeason
+          ? "px-2.5 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
+          : "px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      });
+      if (!wrap) return;
+      const obj = statCorrSeason === "26" ? DATA.cat_corr_26 : DATA.cat_corr_27;
+      if (!obj || !obj.corr) {
+        wrap.innerHTML = `<div class="py-4 text-center text-xs text-[var(--muted-foreground)]">No team-week covariance data available for ${statCorrSeason === "26" ? "2025–26" : "2026–27"}.</div>`;
+        return;
+      }
+      if (sub) sub.textContent = `Standardized covariance (Pearson r from −1.00 to +1.00) across ${obj.n} schedule-normalized team-weeks (${statCorrSeason === "26" ? "2025–26" : "2026–27"}). Hover any cell for raw covariance. (TO = raw turnovers committed.)`;
+      wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
+        <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+          <th class="py-1.5 px-2 text-left">Cat</th>
+          ${CATS.map(c => `<th class="py-1.5 px-2 text-center">${c}</th>`).join("")}
+        </tr></thead>
+        <tbody>${CATS.map((c1, i) => `<tr class="border-b border-[var(--border)]">
+          <td class="py-1.5 px-2 font-semibold text-left text-[var(--foreground)]">${c1}</td>
+          ${CATS.map((c2, j) => {
+            const rv = obj.corr[i][j];
+            const cv = obj.cov[i][j];
+            if (i === j) return `<td class="py-1.5 px-2 text-center text-[var(--muted-foreground)] bg-[var(--background)]/50 border-l border-[var(--border)]" title="${c1} variance: ${cv}">1.00</td>`;
+            const a = Math.min(0.42, Math.abs(rv) * 0.52).toFixed(3);
+            const bg = rv >= 0 ? `background:rgba(34,197,94,${a});` : `background:rgba(239,68,68,${a});`;
+            const sign = rv > 0 ? "+" : "";
+            return `<td class="py-1.5 px-2 text-center border-l border-[var(--border)]" style="${bg}" title="${c1} ↔ ${c2} | Corr r = ${sign}${rv.toFixed(2)} | Raw Cov = ${cv > 0 ? "+" : ""}${cv}">${sign}${rv.toFixed(2)}</td>`;
+          }).join("")}
+        </tr>`).join("")}</tbody>
+      </table>`;
     }
 
     function renderAllPlayStandings() {
