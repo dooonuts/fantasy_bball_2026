@@ -1,0 +1,242 @@
+{
+  "11": {
+    "abbrev": "IND",
+    "opp_pts": 115.1,
+    "pts": 110.8,
+    "stl": 7.4,
+    "blk": 4.5,
+    "pace_idx": 98.4
+  },
+  "12": {
+    "abbrev": "LAC",
+    "opp_pts": 116.1,
+    "pts": 109.2,
+    "stl": 8.7,
+    "blk": 4.5,
+    "pace_idx": 95.1
+  },
+  "13": {
+    "abbrev": "LAL",
+    "opp_pts": 111.2,
+    "pts": 117.4,
+    "stl": 10.4,
+    "blk": 5.8,
+    "pace_idx": 97.1
+  },
+  "14": {
+    "abbrev": "MIA",
+    "opp_pts": 118.2,
+    "pts": 119.3,
+    "stl": 8.0,
+    "blk": 5.4,
+    "pace_idx": 100.9
+  },
+  "15": {
+    "abbrev": "MIL",
+    "opp_pts": 119.4,
+    "pts": 109.0,
+    "stl": 7.0,
+    "blk": 5.0,
+    "pace_idx": 98.5
+  },
+  "16": {
+    "abbrev": "MIN",
+    "opp_pts": 105.8,
+    "pts": 115.9,
+    "stl": 8.8,
+    "blk": 5.4,
+    "pace_idx": 98.7
+  },
+  "17": {
+    "abbrev": "BKN",
+    "opp_pts": 119.0,
+    "pts": 110.6,
+    "stl": 8.3,
+    "blk": 4.4,
+    "pace_idx": 95.1
+  },
+  "18": {
+    "abbrev": "NY",
+    "opp_pts": 104.8,
+    "pts": 109.3,
+    "stl": 7.3,
+    "blk": 4.6,
+    "pace_idx": 97.1
+  },
+  "19": {
+    "abbrev": "ORL",
+    "opp_pts": 110.6,
+    "pts": 107.9,
+    "stl": 7.5,
+    "blk": 4.2,
+    "pace_idx": 94.1
+  },
+  "20": {
+    "abbrev": "PHI",
+    "opp_pts": 112.6,
+    "pts": 113.8,
+    "stl": 7.8,
+    "blk": 4.2,
+    "pace_idx": 98.5
+  },
+  "21": {
+    "abbrev": "PHO",
+    "opp_pts": 114.8,
+    "pts": 113.1,
+    "stl": 7.8,
+    "blk": 3.9,
+    "pace_idx": 98.2
+  },
+  "22": {
+    "abbrev": "POR",
+    "opp_pts": 109.5,
+    "pts": 116.5,
+    "stl": 7.2,
+    "blk": 5.7,
+    "pace_idx": 99.2
+  },
+  "23": {
+    "abbrev": "SAC",
+    "opp_pts": 119.7,
+    "pts": 106.5,
+    "stl": 7.3,
+    "blk": 3.4,
+    "pace_idx": 96.2
+  },
+  "24": {
+    "abbrev": "SA",
+    "opp_pts": 105.5,
+    "pts": 116.8,
+    "stl": 8.2,
+    "blk": 6.5,
+    "pace_idx": 101.5
+  },
+  "25": {
+    "abbrev": "OKC",
+    "opp_pts": 110.8,
+    "pts": 112.9,
+    "stl": 7.8,
+    "blk": 5.0,
+    "pace_idx": 100.9
+  },
+  "26": {
+    "abbrev": "UTA",
+    "opp_pts": 115.0,
+    "pts": 115.0,
+    "stl": 7.0,
+    "blk": 5.2,
+    "pace_idx": 96.2
+  },
+  "27": {
+    "abbrev": "WAS",
+    "opp_pts": 115.0,
+    "pts": 115.0,
+    "stl": 7.2,
+    "blk": 5.4,
+    "pace_idx": 97.5
+  },
+  "28": {
+    "abbrev": "TOR",
+    "opp_pts": 110.7,
+    "pts": 112.5,
+    "stl": 9.3,
+    "blk": 4.6,
+    "pace_idx": 100.1
+  },
+  "29": {
+    "abbrev": "MEM",
+    "opp_pts": 110.2,
+    "pts": 118.6,
+    "stl": 7.7,
+    "blk": 5.0,
+    "pace_idx": 99.0
+  },
+  "30": {
+    "abbrev": "CHA",
+    "opp_pts": 111.1,
+    "pts": 101.7,
+    "stl": 7.1,
+    "blk": 4.4,
+    "pace_idx": 96.2
+  },
+  "1": {
+    "abbrev": "ATL",
+    "opp_pts": 111.8,
+    "pts": 115.9,
+    "stl": 10.4,
+    "blk": 3.7,
+    "pace_idx": 104.1
+  },
+  "2": {
+    "abbrev": "BOS",
+    "opp_pts": 103.2,
+    "pts": 110.7,
+    "stl": 8.4,
+    "blk": 4.3,
+    "pace_idx": 98.3
+  },
+  "3": {
+    "abbrev": "NO",
+    "opp_pts": 121.1,
+    "pts": 113.8,
+    "stl": 10.1,
+    "blk": 4.6,
+    "pace_idx": 101.5
+  },
+  "4": {
+    "abbrev": "CHI",
+    "opp_pts": 121.7,
+    "pts": 115.9,
+    "stl": 8.0,
+    "blk": 5.5,
+    "pace_idx": 101.0
+  },
+  "5": {
+    "abbrev": "CLE",
+    "opp_pts": 117.3,
+    "pts": 117.5,
+    "stl": 7.7,
+    "blk": 5.2,
+    "pace_idx": 99.7
+  },
+  "6": {
+    "abbrev": "DAL",
+    "opp_pts": 111.7,
+    "pts": 112.8,
+    "stl": 9.6,
+    "blk": 5.4,
+    "pace_idx": 98.9
+  },
+  "7": {
+    "abbrev": "DEN",
+    "opp_pts": 115.2,
+    "pts": 115.6,
+    "stl": 8.6,
+    "blk": 4.3,
+    "pace_idx": 98.0
+  },
+  "8": {
+    "abbrev": "DET",
+    "opp_pts": 106.8,
+    "pts": 112.2,
+    "stl": 9.6,
+    "blk": 5.6,
+    "pace_idx": 97.1
+  },
+  "9": {
+    "abbrev": "GS",
+    "opp_pts": 111.7,
+    "pts": 111.0,
+    "stl": 8.3,
+    "blk": 5.4,
+    "pace_idx": 97.0
+  },
+  "10": {
+    "abbrev": "HOU",
+    "opp_pts": 109.0,
+    "pts": 118.7,
+    "stl": 7.2,
+    "blk": 5.5,
+    "pace_idx": 98.5
+  }
+}

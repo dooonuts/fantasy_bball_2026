@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.pyc
+.env
+
+# League-specific cached ESPN data & generated payloads (keep private/local)
+league_data.json
+players_data.json
+espn_2026_history.json
+dashboard_data.js
+dashboard_data.json
+dashboard_compact.json
+actuals_dashboard.json
+ht_dashboard.json
+playoff_dashboard.json
+act10.json
