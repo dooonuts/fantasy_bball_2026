@@ -542,6 +542,19 @@
               Hashtag). Above = Sell-High. Green = DDT · Amber = Buy-Low · Blue = Other.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs">
+              <span class="px-1.5 text-[var(--muted-foreground)]">Dots:</span>
+              <select id="scatter-dot-limit" onchange="setScatterDotLimit(this.value)" class="bg-transparent font-semibold text-[var(--foreground)] px-1 py-0.5">
+                <option value="120">Top 120</option>
+                <option value="200" selected>Top 200</option>
+                <option value="999">All</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs">
+              <button onclick="zoomScatter(1.4)" class="px-2 py-0.5 rounded font-mono font-bold hover:bg-[var(--card)]" title="Zoom in">+</button>
+              <button onclick="zoomScatter(1/1.4)" class="px-2 py-0.5 rounded font-mono font-bold hover:bg-[var(--card)]" title="Zoom out">−</button>
+              <button onclick="resetScatterZoom()" id="scatter-zoom-lbl" class="px-2 py-0.5 rounded font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Reset zoom & pan">1.0x</button>
+            </div>
             <div id="scatter-win-pills"
               class="hidden flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs">
               <button onclick="setScatterTrendWin('7')" id="scw-7"
@@ -4026,105 +4039,188 @@
 
       ctx.clearRect(0, 0, w, h);
       scatterPoints = [];
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const toScreenX = bx => pad.l + (bx - pad.l) * scatterView.scale + scatterView.tx;
+      const toScreenY = by => pad.t + (by - pad.t) * scatterView.scale + scatterView.ty;
+      const zLbl = document.getElementById("scatter-zoom-lbl");
+      if (zLbl) zLbl.textContent = scatterView.scale.toFixed(1) + "x";
+
       const titleEl = document.getElementById("scatter-title"), subEl = document.getElementById("scatter-sub");
       const tw = document.getElementById("trend-win")?.value || "7";
       syncScatterWinPills(tw);
+
+      const capDots = (arr, scoreFn) => {
+        if (scatterDotLimit >= 900 || arr.length <= scatterDotLimit) return arr;
+        const mine = arr.filter(p => p.tid === myTeamId);
+        const others = arr.filter(p => p.tid !== myTeamId).sort((a, b) => scoreFn(b) - scoreFn(a));
+        return [...mine, ...others.slice(0, Math.max(0, scatterDotLimit - mine.length))];
+      };
 
       if (scatterMode === "usage") {
         const tk = getTrendKeys(tw);
         const twLbl = tk.lbl, uKey = tk.uKey, pKey = tk.pKey;
         if (tk.isL30YoY) {
           if (titleEl) titleEl.textContent = "L30 / Season Usage YoY Δ vs. Performance YoY Z Δ (vs 25–26)";
-          if (subEl) subEl.textContent = "Season is ≤30 days old so L30 equals Season; plotting 26–27 vs 25–26 YoY shifts. Top-Right = Breakout · Bottom-Right = Usage Buy-Low · Green ring = DDT.";
+          if (subEl) subEl.textContent = "Scroll to zoom · Drag to pan · Click dot to inspect. Green ring = My Team.";
         } else {
           if (titleEl) titleEl.textContent = `${twLbl} Usage Δ vs. Performance Z Δ (4-Quadrant Breakout Map)`;
-          if (subEl) subEl.textContent = "Top-Right = True Breakout (USG↑ & Perf↑) · Bottom-Right = Usage Buy-Low (USG↑, Perf lagging) · Top-Left = Efficiency Spike · Green ring = DDT.";
+          if (subEl) subEl.textContent = "Scroll to zoom · Drag to pan · Click dot to inspect. Top-Right = Breakout · Bottom-Right = Usage Buy-Low.";
         }
 
-        const pts = getFilteredPlayers().filter(p => p[uKey] !== null && p[uKey] !== undefined && p[pKey] !== null && p[pKey] !== undefined);
+        const pts = capDots(
+          getFilteredPlayers().filter(p => p[uKey] !== null && p[uKey] !== undefined && p[pKey] !== null && p[pKey] !== undefined),
+          p => Math.abs(p[uKey]) + Math.abs(p[pKey])
+        );
         const maxU = Math.max(8, Math.ceil(Math.max(0, ...pts.map(p => Math.abs(p[uKey]))) + 1));
         const maxP = Math.max(6, Math.ceil(Math.max(0, ...pts.map(p => Math.abs(p[pKey]))) + 1));
-        const xMap = u => pad.l + ((u + maxU) / (2 * maxU)) * (w - pad.l - pad.r);
-        const yMap = v => h - pad.b - ((v + maxP) / (2 * maxP)) * (h - pad.t - pad.b);
+        const xMap = u => toScreenX(pad.l + ((u + maxU) / (2 * maxU)) * pw);
+        const yMap = v => toScreenY(h - pad.b - ((v + maxP) / (2 * maxP)) * ph);
 
-        // Subtle grid
+        ctx.save();
+        ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
+
         ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.globalAlpha = 0.45;
         [-maxU / 2, maxU / 2].forEach(u => { ctx.beginPath(); ctx.moveTo(xMap(u), pad.t); ctx.lineTo(xMap(u), h - pad.b); ctx.stroke(); });
         [-maxP / 2, maxP / 2].forEach(v => { ctx.beginPath(); ctx.moveTo(pad.l, yMap(v)); ctx.lineTo(w - pad.r, yMap(v)); ctx.stroke(); });
         ctx.globalAlpha = 1;
 
-        // 0,0 crosshairs
         ctx.setLineDash([4, 4]); ctx.strokeStyle = muted; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(xMap(0), pad.t); ctx.lineTo(xMap(0), h - pad.b); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
         ctx.setLineDash([]);
 
-        // Quadrant & axis labels
         ctx.font = "bold 10px sans-serif";
         ctx.fillStyle = c2; ctx.textAlign = "right"; ctx.fillText("TRUE BREAKOUT (USG↑ Perf↑)", w - pad.r - 4, pad.t + 12);
         ctx.fillStyle = c4; ctx.textAlign = "right"; ctx.fillText("USAGE BUY-LOW (USG↑ Perf↓)", w - pad.r - 4, h - pad.b - 6);
         ctx.fillStyle = c1; ctx.textAlign = "left"; ctx.fillText("EFFICIENCY SPIKE (USG↓ Perf↑)", pad.l + 4, pad.t + 12);
         ctx.fillStyle = muted; ctx.textAlign = "left"; ctx.fillText("ROLE FADE (USG↓ Perf↓)", pad.l + 4, h - pad.b - 6);
-        ctx.font = "11px sans-serif"; ctx.fillStyle = muted;
-        ctx.textAlign = "right"; ctx.fillText(`${tk.uLabel} →`, w - pad.r, h - 8);
-        ctx.textAlign = "left"; ctx.fillText(tk.isL30YoY ? "YoY Z Δ ↑" : `${twLbl} Z Δ ↑`, 6, 14);
 
         pts.forEach(p => {
           const u = p[uKey], pv = p[pKey], isDDT = p.tid === myTeamId;
           const x = xMap(Math.max(-maxU, Math.min(maxU, u)));
           const y = yMap(Math.max(-maxP, Math.min(maxP, pv)));
+          if (x < pad.l - 10 || x > w - pad.r + 10 || y < pad.t - 10 || y > h - pad.b + 10) return;
           const col = (u >= 0 && pv >= 0) ? c2 : ((u >= 0 && pv < 0) ? c4 : ((u < 0 && pv >= 0) ? c1 : muted));
           ctx.beginPath(); ctx.arc(x, y, isDDT ? 5.8 : 4.1, 0, Math.PI * 2);
           ctx.fillStyle = col; ctx.globalAlpha = isDDT ? 1 : 0.78; ctx.fill(); ctx.globalAlpha = 1;
           if (isDDT) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.stroke(); }
-          if (isDDT || Math.abs(u) >= 3.5 || Math.abs(pv) >= 3.0) {
+          if (isDDT || scatterView.scale >= 2.0 || Math.abs(u) >= 3.5 || Math.abs(pv) >= 3.0) {
             ctx.fillStyle = fg; ctx.font = "10px sans-serif"; ctx.textAlign = "left";
             ctx.fillText(p.name.split(" ").slice(-1)[0], x + 6, y + 3);
           }
           scatterPoints.push({ x, y, p });
         });
+        ctx.restore();
+
+        ctx.font = "11px sans-serif"; ctx.fillStyle = muted;
+        ctx.textAlign = "right"; ctx.fillText(`${tk.uLabel} →`, w - pad.r, h - 8);
+        ctx.textAlign = "left"; ctx.fillText(tk.isL30YoY ? "YoY Z Δ ↑" : `${twLbl} Z Δ ↑`, 6, 14);
         return;
       }
 
       const isYoY = scatterMode === "yoy";
       if (titleEl) titleEl.textContent = isYoY ? "2026-27 Actual Z vs. 2025-26 Actual Z (Year-over-Year)" : "2026-27 Actual Z vs. Hashtag Projected Z";
       if (subEl) subEl.textContent = isYoY
-        ? "Above diagonal = Breaking out vs last season. Below = Regression / buy-low vs 25–26. Green = DDT · Amber = Below diag · Blue = Other."
-        : "Below diagonal = Buy-Low (actuals lagging Hashtag). Above = Sell-High. Green = DDT · Amber = Buy-Low · Blue = Other.";
+        ? "Scroll to zoom · Drag to pan · Click dot to inspect. Above diagonal = Breakout vs 25–26."
+        : "Scroll to zoom · Drag to pan · Click dot to inspect. Below diagonal = Buy-Low · Above = Sell-High.";
 
       const minZ = -5, maxZ = 15;
-      const xMap = z => pad.l + ((z - minZ) / (maxZ - minZ)) * (w - pad.l - pad.r);
-      const yMap = z => h - pad.b - ((z - minZ) / (maxZ - minZ)) * (h - pad.t - pad.b);
+      const xMap = z => toScreenX(pad.l + ((z - minZ) / (maxZ - minZ)) * pw);
+      const yMap = z => toScreenY(h - pad.b - ((z - minZ) / (maxZ - minZ)) * ph);
 
+      ctx.save();
+      ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
       ctx.strokeStyle = border; ctx.lineWidth = 1;
-      [-4, 0, 4, 8, 12].forEach(v => {
+      [-4, -2, 0, 2, 4, 6, 8, 10, 12, 14].forEach(v => {
         const x = xMap(v), y = yMap(v);
+        ctx.globalAlpha = v % 4 === 0 ? 0.9 : 0.35;
         ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
       });
+      ctx.globalAlpha = 1;
       ctx.setLineDash([4, 4]); ctx.strokeStyle = muted;
       ctx.beginPath(); ctx.moveTo(xMap(minZ), yMap(minZ)); ctx.lineTo(xMap(maxZ), yMap(maxZ)); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = muted; ctx.font = "11px sans-serif"; ctx.textAlign = "left";
-      ctx.fillText(isYoY ? "2025-26 Z →" : "Hashtag Z →", w - 76, h - 8); ctx.fillText("26-27 Act Z ↑", 6, 14);
 
-      getFilteredPlayers().filter(p => (isYoY ? p.prev_z !== null : getPlayerHT(p) !== null) && p.act_z !== null).forEach(p => {
+      const zPts = capDots(
+        getFilteredPlayers().filter(p => (isYoY ? p.prev_z !== null : getPlayerHT(p) !== null) && p.act_z !== null),
+        p => Math.max(isYoY ? (p.prev_z ?? -99) : (getPlayerHT(p) ?? -99), p.act_z ?? -99)
+      );
+      zPts.forEach(p => {
         const xv = isYoY ? p.prev_z : applyGPWeight(getPlayerHT(p), p, true);
         const x = xMap(Math.max(minZ, Math.min(maxZ, xv)));
         const y = yMap(Math.max(minZ, Math.min(maxZ, p.act_z)));
+        if (x < pad.l - 10 || x > w - pad.r + 10 || y < pad.t - 10 || y > h - pad.b + 10) return;
         const isDDT = p.tid === myTeamId, isBL = (p.act_z - xv) <= -1.3;
         ctx.beginPath(); ctx.arc(x, y, isDDT ? 6 : 4.2, 0, Math.PI * 2);
         ctx.fillStyle = isDDT ? c2 : (isBL ? c4 : c1);
         ctx.globalAlpha = isDDT ? 1 : 0.78; ctx.fill(); ctx.globalAlpha = 1;
-        if (isDDT || xv > 6 || (p.act_z - xv) < -2.8) {
-          ctx.fillStyle = fg; ctx.font = "10px sans-serif";
+        if (isDDT) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
+        if (isDDT || scatterView.scale >= 2.0 || xv > 6 || (p.act_z - xv) < -2.8) {
+          ctx.fillStyle = fg; ctx.font = "10px sans-serif"; ctx.textAlign = "left";
           ctx.fillText(p.name.split(" ").slice(-1)[0], x + 6, y + 3);
         }
         scatterPoints.push({ x, y, p });
       });
+      ctx.restore();
+
+      // Axis tick labels
+      ctx.fillStyle = muted; ctx.font = "10px monospace";
+      [-4, 0, 4, 8, 12].forEach(v => {
+        const x = xMap(v), y = yMap(v);
+        if (x >= pad.l && x <= w - pad.r) { ctx.textAlign = "center"; ctx.fillText(String(v), x, h - pad.b + 13); }
+        if (y >= pad.t && y <= h - pad.b) { ctx.textAlign = "right"; ctx.fillText(String(v), pad.l - 6, y + 3); }
+      });
+      ctx.font = "11px sans-serif"; ctx.textAlign = "left";
+      ctx.fillText(isYoY ? "2025-26 Z →" : "Hashtag Z →", w - 76, h - 6); ctx.fillText("26-27 Act Z ↑", 6, 14);
     }
 
-    document.getElementById("scatter-canvas").addEventListener("mousemove", e => {
+    let scatterView = { scale: 1, tx: 0, ty: 0, dragging: false, moved: false, startX: 0, startY: 0, baseTx: 0, baseTy: 0 };
+    let scatterDotLimit = 200;
+    function setScatterDotLimit(v) { scatterDotLimit = Number(v) || 200; drawScatter(); }
+    function resetScatterZoom() { scatterView.scale = 1; scatterView.tx = 0; scatterView.ty = 0; drawScatter(); }
+    function zoomScatter(factor, cx = null, cy = null) {
+      const canvas = document.getElementById("scatter-canvas");
+      const rect = canvas.getBoundingClientRect();
+      const padL = 46, padR = 20, padT = 22, padB = 34;
+      const mx = cx ?? (padL + (rect.width - padL - padR) / 2);
+      const my = cy ?? (padT + (rect.height - padT - padB) / 2);
+      const next = Math.max(1, Math.min(10, scatterView.scale * factor));
+      if (next === 1) { scatterView.scale = 1; scatterView.tx = 0; scatterView.ty = 0; }
+      else {
+        const r = next / scatterView.scale;
+        scatterView.tx = (mx - padL) - r * ((mx - padL) - scatterView.tx);
+        scatterView.ty = (my - padT) - r * ((my - padT) - scatterView.ty);
+        scatterView.scale = next;
+      }
+      drawScatter();
+    }
+
+    const scEl = document.getElementById("scatter-canvas");
+    scEl.addEventListener("wheel", e => {
+      e.preventDefault();
+      const rect = scEl.getBoundingClientRect();
+      zoomScatter(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+    scEl.addEventListener("mousedown", e => {
+      scatterView.dragging = true; scatterView.moved = false;
+      scatterView.startX = e.clientX; scatterView.startY = e.clientY;
+      scatterView.baseTx = scatterView.tx; scatterView.baseTy = scatterView.ty;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!scatterView.dragging) return;
+      const dx = e.clientX - scatterView.startX, dy = e.clientY - scatterView.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) scatterView.moved = true;
+      if (scatterView.moved && scatterView.scale > 1) {
+        scatterView.tx = scatterView.baseTx + dx;
+        scatterView.ty = scatterView.baseTy + dy;
+        drawScatter();
+      }
+    });
+    window.addEventListener("mouseup", () => { scatterView.dragging = false; });
+
+    scEl.addEventListener("mousemove", e => {
+      if (scatterView.dragging && scatterView.moved) return;
       const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
       let best = null, bestD = 144;
       for (const pt of scatterPoints) { const d = (pt.x - mx) ** 2 + (pt.y - my) ** 2; if (d < bestD) { bestD = d; best = pt; } }
@@ -4134,7 +4230,8 @@
         ? `#${best.p.rk}${best.p.ht_est ? "*" : ""} ${best.p.name} (${best.p.nba}, ${best.p.po}) | HT=${fmtZ(applyGPWeight(getPlayerHT(best.p), best.p, true))} | P3=${fmtZ(getPlayerP3(best.p))} | 25-26=${fmtZ(best.p.prev_z)} | Act=${fmtZ(best.p.act_z)}${playerPuntSet.size ? ` | Punt=${fmtZ(calcPlayerPuntZ(best.p))}` : ""} | ${tk.uLabel}=${best.p[tk.uKey] ?? "—"} | ${tk.lbl} PerfΔ=${fmtZ(best.p[tk.pKey])}`
         : "Hover or click any dot to inspect player";
     });
-    document.getElementById("scatter-canvas").addEventListener("click", e => {
+    scEl.addEventListener("click", e => {
+      if (scatterView.moved) { scatterView.moved = false; return; }
       const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
       let best = null, bestD = 144;
       for (const pt of scatterPoints) { const d = (pt.x - mx) ** 2 + (pt.y - my) ** 2; if (d < bestD) { bestD = d; best = pt; } }
