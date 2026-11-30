@@ -455,6 +455,7 @@
               <option value="7" selected>L7</option>
               <option value="15">L15 (2 Wks)</option>
               <option value="30">L30 (1 Mo)</option>
+              <option value="yoy">YoY (26–27 vs 25–26)</option>
             </select>
           </div>
 
@@ -563,6 +564,8 @@
                 class="px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)]">L15</button>
               <button onclick="setScatterTrendWin('30')" id="scw-30"
                 class="px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)]">L30</button>
+              <button onclick="setScatterTrendWin('yoy')" id="scw-yoy"
+                class="px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)]">YoY Δ</button>
             </div>
             <div
               class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs">
@@ -2463,6 +2466,7 @@
     }
 
     function getTrendKeys(tw = document.getElementById("trend-win")?.value || "7") {
+      if (tw === "yoy") return { lbl: "YoY", zKey: "act_z", uKey: "usg_yoy", mKey: "min_d30", pKey: "z_yoy", uLabel: "YoY USG/36 Δ", isL30YoY: true };
       if (tw === "15") return { lbl: "L15", zKey: "l15_z", uKey: "usg_d15", mKey: "min_d15", pKey: "perf_d15", uLabel: "L15 USG Δ", isL30YoY: false };
       if (tw === "30") {
         if (isL30SameAsSeason()) return { lbl: "L30", zKey: "l30_z", uKey: "usg_yoy", mKey: "min_d30", pKey: "z_yoy", uLabel: "USG YoY Δ", isL30YoY: true };
@@ -2474,7 +2478,7 @@
     function syncScatterWinPills(tw = document.getElementById("trend-win")?.value || "7") {
       const wrap = document.getElementById("scatter-win-pills");
       if (wrap) wrap.classList.toggle("hidden", scatterMode !== "usage");
-      ["7", "15", "30"].forEach(k => {
+      ["7", "15", "30", "yoy"].forEach(k => {
         const b = document.getElementById("scw-" + k);
         if (!b) return;
         b.className = k === tw
@@ -4059,7 +4063,10 @@
       if (scatterMode === "usage") {
         const tk = getTrendKeys(tw);
         const twLbl = tk.lbl, uKey = tk.uKey, pKey = tk.pKey;
-        if (tk.isL30YoY) {
+        if (tw === "yoy") {
+          if (titleEl) titleEl.textContent = "YoY Breakout Map: Usage/36 Δ vs. Performance Z Δ (26–27 vs 25–26)";
+          if (subEl) subEl.textContent = "Top-Right = True Season Breakout (USG↑ & Z↑ vs last year) · Bottom-Right = Usage Buy-Low · Scroll to zoom · Drag to pan.";
+        } else if (tk.isL30YoY) {
           if (titleEl) titleEl.textContent = "L30 / Season Usage YoY Δ vs. Performance YoY Z Δ (vs 25–26)";
           if (subEl) subEl.textContent = "Scroll to zoom · Drag to pan · Click dot to inspect. Green ring = My Team.";
         } else {
