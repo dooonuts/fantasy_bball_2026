@@ -221,7 +221,7 @@
         </div>
         <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
           <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
-          <span>Overlay PDF</span>
+          <span>Overlay PDF (per-player)</span>
         </label>
         <button type="button" onclick="clearBoxCompare()"
           class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
@@ -4718,7 +4718,7 @@
               const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
                 const ct = teams.find(t => t.id === tid);
-                return ct ? [tid, Math.max(getCatSd(cat, ct.stats[cat], ct, teams), 1e-9)] : null;
+                return ct ? [tid, Math.max(getCatSd(cat, ct.stats[cat], ct, teams) / Math.sqrt(10), 1e-9)] : null;
               }).filter(Boolean) : [];
               const sdByTid = new Map(sdEntries);
               const minSd = sdEntries.length ? Math.min(...sdEntries.map(e => e[1])) : 1;
