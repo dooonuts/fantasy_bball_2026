@@ -2073,37 +2073,37 @@
             <th class="py-1.5 px-2 text-left">#</th>
             <th class="py-1.5 px-2 text-left">Team</th>
             <th class="py-1.5 px-2 text-right">FGA/g</th>
-            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FG% SD</th>
+            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FG% ±SD</th>
             <th class="py-1.5 px-2 text-right">FTA/g</th>
-            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FT% SD</th>
-            <th class="py-1.5 px-2 text-right">PTS</th>
-            <th class="py-1.5 px-2 text-right">REB</th>
-            <th class="py-1.5 px-2 text-right">AST</th>
-            <th class="py-1.5 px-2 text-right">STL</th>
-            <th class="py-1.5 px-2 text-right">BLK</th>
-            <th class="py-1.5 px-2 text-right">3PM</th>
-            <th class="py-1.5 px-2 text-right">TO</th>
+            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FT% ±SD</th>
+            <th class="py-1.5 px-2 text-right">PTS ±SD</th>
+            <th class="py-1.5 px-2 text-right">REB ±SD</th>
+            <th class="py-1.5 px-2 text-right">AST ±SD</th>
+            <th class="py-1.5 px-2 text-right">STL ±SD</th>
+            <th class="py-1.5 px-2 text-right">BLK ±SD</th>
+            <th class="py-1.5 px-2 text-right">3PM ±SD</th>
+            <th class="py-1.5 px-2 text-right">TO ±SD</th>
           </tr>
         </thead>
         <tbody>${rows.map((t, i) => {
           const isDDT = t.id === myTeamId;
           const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * 100;
           const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * 100;
-          const cSd = c => (getCatSd(c, t.stats[c], t, pool) * 3.5).toFixed(1);
+          const fgMean = t.stats["FG%"].toFixed(3).replace(/^0/, "");
+          const ftMean = t.stats["FT%"].toFixed(3).replace(/^0/, "");
+          const cCell = c => {
+            const mean = (t.stats[c] * 3.5).toFixed(1);
+            const sd = (getCatSd(c, t.stats[c], t, pool) * 3.5).toFixed(1);
+            return `<td class="py-1.5 px-2 text-right"><div class="font-bold">±${sd}</div><div class="text-[10px] text-[var(--muted-foreground)]">${mean}</div></td>`;
+          };
           return `<tr class="border-b border-[var(--border)] ${isDDT ? "ring-2 ring-inset ring-[var(--primary)] bg-[var(--background)] font-semibold" : ""}">
             <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${i + 1}</td>
             <td class="py-1.5 px-2 whitespace-nowrap font-sans">${escHtml(t.abbrev)} <span class="text-[10px] text-[var(--muted-foreground)]">${escHtml(t.name)}</span></td>
             <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fga ?? 0).toFixed(1)}</td>
-            <td class="py-1.5 px-2 text-right font-bold">±${fgSd.toFixed(2)}%</td>
+            <td class="py-1.5 px-2 text-right"><div class="font-bold">±${fgSd.toFixed(2)}%</div><div class="text-[10px] text-[var(--muted-foreground)]">${fgMean}</div></td>
             <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fta ?? 0).toFixed(1)}</td>
-            <td class="py-1.5 px-2 text-right font-bold">±${ftSd.toFixed(2)}%</td>
-            <td class="py-1.5 px-2 text-right">${cSd("PTS")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("REB")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("AST")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("STL")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("BLK")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("3PM")}</td>
-            <td class="py-1.5 px-2 text-right">${cSd("TO")}</td>
+            <td class="py-1.5 px-2 text-right"><div class="font-bold">±${ftSd.toFixed(2)}%</div><div class="text-[10px] text-[var(--muted-foreground)]">${ftMean}</div></td>
+            ${["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO"].map(cCell).join("")}
           </tr>`;
         }).join("")}</tbody>
       </table>`;
