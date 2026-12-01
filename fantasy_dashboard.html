@@ -389,6 +389,12 @@
             <option value="w21">Playoffs W21 (Semifinals)</option>
             <option value="w22">Playoffs W22 (Finals)</option>
           </select>
+          <select id="mu-pct-sd" onchange="setPctSdMode(this.value)"
+            title="Choose whether FG% / FT% variance scales by each team's FGA / FTA volume or uses a flat league SD"
+            class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+            <option value="vol" selected>%SD: Vol-Scaled</option>
+            <option value="flat">%SD: Flat League</option>
+          </select>
         </div>
       </div>
 
@@ -1497,8 +1503,8 @@
           if (tie) { ti++; tied.push(c); }
           else if (winA) { w++; won.push(c); }
           else { l++; lost.push(c); }
-          const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-          const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+          const sdA = getCatSd(c, vA, tA, teams);
+          const sdB = getCatSd(c, vB, tB, teams);
           const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
           catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
         });
@@ -1762,8 +1768,8 @@
         const probs = CATS.map(c => {
           const rev = c === "TO";
           const vA = sA[c] ?? 0, vB = sB[c] ?? 0;
-          const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-          const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+          const sdA = getCatSd(c, vA);
+          const sdB = getCatSd(c, vB);
           const comb = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
           return normCdf((rev ? (vB - vA) : (vA - vB)) / comb);
         });
@@ -2286,8 +2292,8 @@
         const probs = CATS.map(c => {
           const rev = c === "TO";
           const vA = sA[c] ?? 0, vB = sB[c] ?? 0;
-          const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-          const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+          const sdA = getCatSd(c, vA);
+          const sdB = getCatSd(c, vB);
           const comb = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
           return normCdf((rev ? (vB - vA) : (vA - vB)) / comb);
         });
@@ -3002,8 +3008,8 @@
                 if (tie) { ti++; tied.push(c); }
                 else if (winA) { w++; won.push(c); }
                 else { l++; lost.push(c); }
-                const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-                const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+                const sdA = getCatSd(c, vA, me, pool);
+                const sdB = getCatSd(c, vB, opp, pool);
                 const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
                 catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
               });
@@ -3103,6 +3109,26 @@
           // Schedule-normalized pooled within-team week-to-week CV & SD (2025-26 20-team regular season, equal-games basis)
           const WEEKLY_CAT_CV = { PTS: 0.137, REB: 0.149, AST: 0.185, STL: 0.221, BLK: 0.301, "3PM": 0.197, TO: 0.175 };
           const WEEKLY_PCT_SD = { "FG%": 0.028, "FT%": 0.047 };
+          let pctSdMode = "vol";
+          function setPctSdMode(m) {
+            pctSdMode = m === "flat" ? "flat" : "vol";
+            const sel = document.getElementById("mu-pct-sd");
+            if (sel) sel.value = pctSdMode;
+            if (currentTab === "matchup") renderMatchup();
+            if (currentTab === "opps") renderOpportunities();
+          }
+          function getCatSd(c, val, teamObj = null, pool = null) {
+            const base = WEEKLY_PCT_SD[c];
+            if (base === undefined) return Math.abs(val) * WEEKLY_CAT_CV[c];
+            if (pctSdMode === "flat" || !teamObj || !pool || !pool.length) return base;
+            const fk = c === "FG%" ? "fga" : "fta";
+            const att = teamObj[fk];
+            if (!att || att <= 0) return base;
+            const atts = pool.map(t => t[fk]).filter(v => v && v > 0).sort((a, b) => a - b);
+            if (!atts.length) return base;
+            const med = atts[Math.floor(atts.length / 2)];
+            return base * Math.sqrt(Math.max(0.55, Math.min(1.65, med / att)));
+          }
 
           function normCdf(z) {
             if (!Number.isFinite(z)) return 0.5;
@@ -3141,8 +3167,8 @@
               const vA = tA.stats[c], vB = tB.stats[c], rev = c === "TO";
               const winA = rev ? vA < vB : vA > vB, tie = Math.abs(vA - vB) < 1e-6;
               if (tie) ties++; else if (winA) wA++; else wB++;
-              const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-              const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+              const sdA = getCatSd(c, vA, tA, pool);
+              const sdB = getCatSd(c, vB, tB, pool);
               const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
               const pA = normCdf((rev ? (vB - vA) : (vA - vB)) / combSd);
               catProbs.push(pA);
@@ -3783,8 +3809,8 @@
                 if (tie) { ti++; tied.push(c); }
                 else if (winA) { w++; won.push(c); }
                 else { l++; lost.push(c); }
-                const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-                const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+                const sdA = getCatSd(c, vA, me, pool);
+                const sdB = getCatSd(c, vB, opp, pool);
                 const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
                 catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
               });
@@ -4759,8 +4785,8 @@
                 if (tie) { ti++; tied.push(c); }
                 else if (winA) { w++; won.push(c); }
                 else { l++; lost.push(c); }
-                const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-                const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+                const sdA = getCatSd(c, vA, me, pool);
+                const sdB = getCatSd(c, vB, opp, pool);
                 const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
                 catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
               });
@@ -5057,8 +5083,8 @@
                 if (tie) { ti++; tied.push(c); }
                 else if (winA) { w++; won.push(c); }
                 else { l++; lost.push(c); }
-                const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-                const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+                const sdA = getCatSd(c, vA, me, pool);
+                const sdB = getCatSd(c, vB, opp, pool);
                 const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
                 catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
               });
@@ -5695,8 +5721,8 @@
                 if (tie) { ti++; tied.push(c); }
                 else if (winA) { w++; won.push(c); }
                 else { l++; lost.push(c); }
-                const sdA = WEEKLY_PCT_SD[c] ?? (Math.abs(vA) * WEEKLY_CAT_CV[c]);
-                const sdB = WEEKLY_PCT_SD[c] ?? (Math.abs(vB) * WEEKLY_CAT_CV[c]);
+                const sdA = getCatSd(c, vA, me, pool);
+                const sdB = getCatSd(c, vB, opp, pool);
                 const combSd = Math.sqrt(sdA * sdA + sdB * sdB) || 1e-6;
                 catProbs.push(normCdf((rev ? (vB - vA) : (vA - vB)) / combSd));
               });

@@ -97,6 +97,7 @@ def build_team_actuals(league, act_records, incl_ir, CATS):
         rows.append({
             "id": tid, "abbrev": t.get("abbrev", str(tid)), "name": t["name"],
             "rec": rec_s, "stats": st, "zsum": round(sum(r["z_act"] for r in top), 2),
+            "fga": round(fga, 1), "fta": round(fta, 1),
             "ranks": {},
         })
 
@@ -403,6 +404,8 @@ def build_and_inject():
             "id": r["id"], "abbrev": r["abbrev"], "name": r["name"], "rec": r["rec"],
             "ap_w": aw, "ap_l": al, "ap_t": at, "ap_pct": round((aw + 0.5 * at) / 19.0, 3),
             "zsum": round(r["ht_sum"], 2),
+            "fga": round(sum(pl["FGA"] for pl in r["top10"]), 1),
+            "fta": round(sum(pl["FTA"] for pl in r["top10"]), 1),
             "stats": {k: round(v, 3 if "%" in k else 1) for k, v in r["stats"].items()},
             "ranks": r["ranks"],
         })
