@@ -530,6 +530,10 @@
             </select>
           </div>
 
+          <button onclick="togglePlayerCompact()" id="btn-player-compact"
+            class="px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
+            title="Toggle between clean 11-column view and full 20-column stats">Compact</button>
+
           <span id="player-sort-hint"
             class="hidden text-[11px] font-mono text-[var(--muted-foreground)] pl-2 border-l border-[var(--border)]">Click
             any column to sort</span>
@@ -2688,12 +2692,33 @@
       return `<span style="${col}">${v >= 0 ? "+" : ""}${v.toFixed(dec)}</span>`;
     }
 
+    let playerCompact = true;
+    function togglePlayerCompact() {
+      playerCompact = !playerCompact;
+      const b = document.getElementById("btn-player-compact");
+      if (b) {
+        b.textContent = playerCompact ? "Compact" : "Full Cols";
+        b.className = playerCompact
+          ? "px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
+          : "px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      }
+      renderPlayers();
+    }
+
     function zBg(z) {
       if (z === null || z === undefined || Number.isNaN(z)) return "";
-      if (z >= 1.5) return "background:rgba(34,197,94,0.34);font-weight:600;";
-      if (z >= 0.5) return "background:rgba(34,197,94,0.16);";
-      if (z <= -1.5) return "background:rgba(239,68,68,0.28);";
-      if (z <= -0.5) return "background:rgba(245,158,11,0.16);";
+      if (z >= 0.35) {
+        const a = Math.min(0.18, 0.04 + (z - 0.35) * 0.055).toFixed(3);
+        return `background:rgba(34,197,94,${a});${z >= 1.5 ? "font-weight:600;" : ""}`;
+      }
+      if (z <= -1.2) {
+        const a = Math.min(0.17, 0.06 + (-z - 1.2) * 0.045).toFixed(3);
+        return `background:rgba(239,68,68,${a});`;
+      }
+      if (z <= -0.35) {
+        const a = Math.min(0.11, 0.04 + (-z - 0.35) * 0.05).toFixed(3);
+        return `background:rgba(245,158,11,${a});`;
+      }
       return "";
     }
 
@@ -2761,25 +2786,25 @@
         const uTitle = tk.isL30YoY ? 'title="Season USG/36 minus 2025-26 USG/36 (L30 = full season in first 30 days)"' : "";
         thead.innerHTML = `<tr class="text-[11px]">
       <th class="py-2 px-1 text-left">#</th>
-      ${thSort("rk", "HT#", "left", 'title="#302* = Hashtag-calibrated projection (ranked >300 on Hashtag)"')}
+      ${playerCompact ? "" : thSort("rk", "HT#", "left", 'title="#302* = Hashtag-calibrated projection (ranked >300 on Hashtag)"')}
       ${thSort("act_rk", "Act#", "left", 'title="2026–27 Actual Z-Score Rank"')}
       <th class="py-2 px-1.5 text-left">Player</th>
-      ${thSort("age", "Age", "center")}
+      ${playerCompact ? "" : thSort("age", "Age", "center")}
       <th class="py-2 px-1 text-center">Team</th>
-      ${thSort("pot", "PO", "center")}
+      ${playerCompact ? "" : thSort("pot", "PO", "center")}
       ${thSort("ht_gp", "GP")}
       ${thSort("ht", (gpWeightOn && gpWeightFactor > 0) ? `HT (${Math.round(gpWeightFactor * 100)}%)` : "HT Z")}
       ${thSort("punt_z", puntHdr)}
-      ${thSort("p3", "Punt3")}
-      ${thSort("prev_z", "25–26")}
+      ${playerCompact ? "" : thSort("p3", "Punt3")}
+      ${playerCompact ? "" : thSort("prev_z", "25–26")}
       ${thSort("act_z", "26–27")}
       ${thSort("z_yoy", "YoY Δ")}
       ${thSort(zKey, `${twLbl} Z`)}
-      ${thSort("usg", "USG/36")}
+      ${playerCompact ? "" : thSort("usg", "USG/36")}
       ${thSort(uKey, tk.uLabel, "right", uTitle)}
-      ${thSort(mKey, `${twLbl} MIN Δ`)}
-      <th class="py-2 px-1 text-right">TS%</th>
-      ${thSort("ts_d", "TS Δ")}
+      ${playerCompact ? "" : thSort(mKey, `${twLbl} MIN Δ`)}
+      ${playerCompact ? "" : '<th class="py-2 px-1 text-right">TS%</th>'}
+      ${playerCompact ? "" : thSort("ts_d", "TS Δ")}
     </tr>`;
         tbody.innerHTML = list.map((p, idx) => {
           const isDDT = p.tid === myTeamId;
@@ -2791,25 +2816,25 @@
           const puntZ = calcPlayerPuntZ(p, playerPuntBasis);
           return `<tr class="border-b border-[var(--border)] text-[11px] ${isDDT ? "bg-[var(--background)] font-medium" : ""}">
         <td class="py-1.5 px-1 font-mono font-semibold">${idx + 1}</td>
-        <td class="py-1.5 px-1 font-mono text-[var(--muted-foreground)]" title="${p.ht_est ? "Estimated Hashtag-calibrated projection" : "Hashtag Top 300"}">#${p.rk}${p.ht_est ? "*" : ""}</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 font-mono text-[var(--muted-foreground)]" title="${p.ht_est ? "Estimated Hashtag-calibrated projection" : "Hashtag Top 300"}">#${p.rk}${p.ht_est ? "*" : ""}</td>`}
         <td class="py-1.5 px-1 font-mono text-[var(--muted-foreground)]" title="2026–27 Actual Z Rank">${p.act_rk ? `#${p.act_rk}` : "—"}</td>
         <td class="py-1.5 px-1.5 whitespace-nowrap">${pBtn(p.name)} <span class="text-[10px] text-[var(--muted-foreground)]">(${p.nba})</span>${injBadge}</td>
-        <td class="py-1.5 px-1 text-center font-mono" style="${ageStyle}">${p.age ?? "—"}</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-center font-mono" style="${ageStyle}">${p.age ?? "—"}</td>`}
         <td class="py-1.5 px-1 text-center font-mono ${isDDT ? "text-[var(--primary)] font-bold" : "text-[var(--muted-foreground)]"}">${p.team}</td>
-        <td class="py-1.5 px-1 text-center font-mono whitespace-nowrap" style="${poStyle}">${p.po}(${p.pot})</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-center font-mono whitespace-nowrap" style="${poStyle}">${p.po}(${p.pot})</td>`}
         <td class="py-1.5 px-1 text-right font-mono text-[var(--muted-foreground)]">${p.ht_gp ?? "—"}</td>
         <td class="py-1.5 px-1 text-right font-mono font-semibold border-l border-[var(--border)]" style="${zBg(htW !== null ? htW / 2.5 : null)}">${fmtZ(htW)}</td>
         <td class="py-1.5 px-1 text-right font-mono font-semibold border-l border-[var(--border)]" style="${zBg(puntZ !== null ? puntZ / 2.5 : null)}">${fmtZ(puntZ)}</td>
-        <td class="py-1.5 px-1 text-right font-mono font-semibold border-l border-[var(--border)]" style="${zBg(p3v !== null ? p3v / 2.2 : null)}">${fmtZ(p3v)}</td>
-        <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]" style="${zBg(p.prev_z !== null ? p.prev_z / 2.5 : null)}">${fmtZ(p.prev_z)}</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono font-semibold border-l border-[var(--border)]" style="${zBg(p3v !== null ? p3v / 2.2 : null)}">${fmtZ(p3v)}</td>`}
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]" style="${zBg(p.prev_z !== null ? p.prev_z / 2.5 : null)}">${fmtZ(p.prev_z)}</td>`}
         <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]" style="${zBg(p.act_z !== null ? p.act_z / 2.5 : null)}">${fmtZ(p.act_z)}</td>
         <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]">${fmtDelta(p.z_yoy, 2)}</td>
         <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]" style="${zBg(p[zKey] !== null ? p[zKey] / 3.0 : null)}">${fmtZ(p[zKey])}</td>
-        <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]">${p.usg ? p.usg.toFixed(1) : "—"}</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]">${p.usg ? p.usg.toFixed(1) : "—"}</td>`}
         <td class="py-1.5 px-1 text-right font-mono">${fmtDelta(p[uKey], 1)}</td>
-        <td class="py-1.5 px-1 text-right font-mono">${fmtDelta(p[mKey], 1)}</td>
-        <td class="py-1.5 px-1 text-right font-mono text-[var(--muted-foreground)]">${p.ts ? (p.ts * 100).toFixed(1) + "%" : "—"}</td>
-        <td class="py-1.5 px-1 text-right font-mono">${p.ts_d !== null && p.ts_d !== undefined ? fmtDelta(p.ts_d, 1) + "%" : "—"}</td>
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono">${fmtDelta(p[mKey], 1)}</td>`}
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono text-[var(--muted-foreground)]">${p.ts ? (p.ts * 100).toFixed(1) + "%" : "—"}</td>`}
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono">${p.ts_d !== null && p.ts_d !== undefined ? fmtDelta(p.ts_d, 1) + "%" : "—"}</td>`}
       </tr>`;
         }).join("");
         return;
