@@ -341,17 +341,17 @@
         <div id="live-score-banner"
           class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]"></div>
         <div class="overflow-x-auto">
-          <table class="w-full text-xs border-collapse">
+          <table class="w-full text-xs border-collapse" style="table-layout:fixed;min-width:740px">
             <thead>
               <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
-                <th class="py-2 px-2 text-left">Category</th>
-                <th class="py-2 px-2 text-right" id="live-th-a-live">Team A Live</th>
-                <th class="py-2 px-2 text-right" style="color:var(--chart-2)">+Rem</th>
-                <th class="py-2 px-2 text-right font-bold" id="live-th-a-proj">Team A Proj</th>
-                <th class="py-2 px-3 text-center">Edge / Swing</th>
-                <th class="py-2 px-2 text-right font-bold" id="live-th-b-proj">Team B Proj</th>
-                <th class="py-2 px-2 text-right" style="color:var(--chart-4)">+Rem</th>
-                <th class="py-2 px-2 text-right" id="live-th-b-live">Team B Live</th>
+                <th class="py-2 px-2.5 text-left" style="width:84px">Category</th>
+                <th class="py-2 px-2.5 text-right" style="width:88px" id="live-th-a-live">Team A Live</th>
+                <th class="py-2 px-2.5 text-right" style="width:84px;color:var(--chart-2)">+Rem</th>
+                <th class="py-2 px-2.5 text-right font-bold" style="width:92px" id="live-th-a-proj">Team A Proj</th>
+                <th class="py-2 px-3 text-center" style="width:210px">Edge / Swing</th>
+                <th class="py-2 px-2.5 text-right font-bold" style="width:92px" id="live-th-b-proj">Team B Proj</th>
+                <th class="py-2 px-2.5 text-right" style="width:84px;color:var(--chart-4)">+Rem</th>
+                <th class="py-2 px-2.5 text-right" style="width:88px" id="live-th-b-live">Team B Live</th>
               </tr>
             </thead>
             <tbody id="live-sb-tbody"></tbody>
@@ -3939,14 +3939,14 @@
               const swingTag = isSwing ? ` <span class="ml-1 px-1 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-semibold">SWING</span>` : "";
 
               return `<tr class="border-b border-[var(--border)]">
-      <td class="py-2 px-2 font-semibold">${c}${rev ? " ↓" : ""}</td>
-      <td class="py-2 px-2 text-right font-mono text-[var(--muted-foreground)]">${fmtLive(c, sA.live)}</td>
-      <td class="py-2 px-2 text-right font-mono text-emerald-400/90">${fmtRem(c, sA.rem)}</td>
-      <td class="py-2 px-2 text-right font-mono font-bold ${winA ? "text-emerald-400" : ""}">${fmtVal(c, sA.proj)}</td>
-      <td class="py-2 px-3 text-center whitespace-nowrap">${winBadge}${swingTag}</td>
-      <td class="py-2 px-2 text-right font-mono font-bold ${!winA && !tie ? "text-red-400" : ""}">${fmtVal(c, sB.proj)}</td>
-      <td class="py-2 px-2 text-right font-mono text-amber-400/90">${fmtRem(c, sB.rem)}</td>
-      <td class="py-2 px-2 text-right font-mono text-[var(--muted-foreground)]">${fmtLive(c, sB.live)}</td>
+      <td class="py-2 px-2.5 font-semibold" style="vertical-align:middle">${c}${rev ? " ↓" : ""}</td>
+      <td class="py-2 px-2.5 text-right font-mono text-[var(--muted-foreground)]" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtLive(c, sA.live)}</td>
+      <td class="py-2 px-2.5 text-right font-mono text-emerald-400/90" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtRem(c, sA.rem)}</td>
+      <td class="py-2 px-2.5 text-right font-mono font-bold ${winA ? "text-emerald-400" : ""}" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtVal(c, sA.proj)}</td>
+      <td class="py-2 px-3 text-center whitespace-nowrap" style="vertical-align:middle"><span class="inline-flex items-center justify-center gap-1">${winBadge}${swingTag}</span></td>
+      <td class="py-2 px-2.5 text-right font-mono font-bold ${!winA && !tie ? "text-red-400" : ""}" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtVal(c, sB.proj)}</td>
+      <td class="py-2 px-2.5 text-right font-mono text-amber-400/90" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtRem(c, sB.rem)}</td>
+      <td class="py-2 px-2.5 text-right font-mono text-[var(--muted-foreground)]" style="vertical-align:middle;font-variant-numeric:tabular-nums">${fmtLive(c, sB.live)}</td>
     </tr>`;
             }).join("");
           }
