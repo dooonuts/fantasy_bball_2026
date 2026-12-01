@@ -44,6 +44,17 @@ python3 refresh_dashboard.py
 ```
 > **Security Note:** `.env` is listed in `.gitignore`. Never commit `ESPN_S2`, `ESPN_SWID`, or `.env` to version control.
 
+### 5. Optional: Upload / Import Hashtag Basketball Projections
+`hashtag_top300.csv` is gitignored and not included in the repository. Without it, the dashboard still runs using ESPN actuals and ESPN projections (and displays a reminder banner). To add Hashtag Basketball Top-300 projections (`TO=1`):
+```bash
+# Copy the Top-300 table on Hashtag Basketball, then:
+pbpaste | python3 import_hashtag.py
+# Or from a saved text file:
+python3 import_hashtag.py path/to/hashtag_paste.txt
+# Rebuild the dashboard:
+python3 refresh_dashboard.py
+```
+
 ---
 
 ## Core Components

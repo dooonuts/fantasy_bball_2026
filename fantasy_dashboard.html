@@ -131,6 +131,14 @@
       </div>
     </div>
 
+    <div id="hashtag-missing-banner" class="hidden rounded-xl border border-[var(--border)] bg-amber-500/20 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+      <div class="text-amber-400">
+        <strong>Hashtag projections not uploaded</strong> — running on ESPN actuals &amp; ESPN projections fallback. To load Hashtag Top-300 projections, copy the table from Hashtag Basketball (<code class="font-mono">TO=1</code>) and run:
+        <code class="ml-1 px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--foreground)] font-mono">pbpaste | python3 import_hashtag.py &amp;&amp; python3 refresh_dashboard.py</code>
+      </div>
+      <button onclick="document.getElementById('hashtag-missing-banner').classList.add('hidden')" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--card)]">Dismiss</button>
+    </div>
+
     <!-- TAB 1: TEAMS -->
     <div id="view-teams" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -6457,6 +6465,8 @@
     } catch (_) { }
 
     if (DATA.updated_at) document.getElementById("refresh-status").textContent = "Updated " + DATA.updated_at;
+    const htBanner = document.getElementById("hashtag-missing-banner");
+    if (htBanner) htBanner.classList.toggle("hidden", DATA.has_hashtag !== false);
     syncMyTeamUI(false);
     setTab("teams"); setTeamView("table"); setTeamMode("ht"); setPlayoffWeek("w19"); setPlayerFilter("all");
   </script>

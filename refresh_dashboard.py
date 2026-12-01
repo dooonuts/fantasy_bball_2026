@@ -1169,6 +1169,7 @@ def build_and_inject():
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "my_team_id": my_team_id,
+        "has_hashtag": len(ht_list) > 0,
         "teams_ht": teams_ht,
         "teams_act10": teams_act10,
         "teams_actual": teams_actual,
