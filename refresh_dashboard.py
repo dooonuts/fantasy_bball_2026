@@ -410,19 +410,40 @@ def build_and_inject():
     teams_act10 = build_team_actuals(league, act_records, True, CATS)
     teams_actual = build_team_actuals(league, act_records, False, CATS)
 
-    def build_week(w_idx):
+    act_by_tid = defaultdict(list)
+    for r in act_records:
+        if r["team_id"] > 0 and r["gp"] >= 3:
+            act_by_tid[r["team_id"]].append(r)
+
+    def build_week(w_idx, use_act=False):
         rows = []
-        for t in team_rows:
-            tot = {c: 0.0 for c in ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"]}
-            g_tot = 0
-            for pl in t["top10"]:
-                g = get_po4(pl["nba"])[w_idx]
-                g_tot += g
-                for k in tot:
-                    tot[k] += pl[k] * g
-            tot["FG%"] = (tot["FGM"] / tot["FGA"]) if tot["FGA"] > 0 else 0.0
-            tot["FT%"] = (tot["FTM"] / tot["FTA"]) if tot["FTA"] > 0 else 0.0
-            rows.append({"id": t["id"], "abbrev": t["abbrev"], "name": t["name"], "games": g_tot, "stats": tot, "ranks": {}})
+        if use_act:
+            for lt in league["teams"]:
+                tid_i = lt["id"]
+                top10_a = sorted(act_by_tid[tid_i], key=lambda x: x["z_act"], reverse=True)[:10]
+                tot = {c: 0.0 for c in ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"]}
+                g_tot = 0
+                for pl in top10_a:
+                    nba_ab = pro_teams.get(str(pl.get("pro_tid") or 0), {}).get("abbrev", "")
+                    g = get_po4(nba_ab)[w_idx] if nba_ab else 0
+                    g_tot += g
+                    for k in tot:
+                        tot[k] += pl["act"][k] * g
+                tot["FG%"] = (tot["FGM"] / tot["FGA"]) if tot["FGA"] > 0 else 0.0
+                tot["FT%"] = (tot["FTM"] / tot["FTA"]) if tot["FTA"] > 0 else 0.0
+                rows.append({"id": tid_i, "abbrev": lt["abbrev"], "name": lt["name"], "games": g_tot, "stats": tot, "ranks": {}})
+        else:
+            for t in team_rows:
+                tot = {c: 0.0 for c in ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"]}
+                g_tot = 0
+                for pl in t["top10"]:
+                    g = get_po4(pl["nba"])[w_idx]
+                    g_tot += g
+                    for k in tot:
+                        tot[k] += pl[k] * g
+                tot["FG%"] = (tot["FGM"] / tot["FGA"]) if tot["FGA"] > 0 else 0.0
+                tot["FT%"] = (tot["FTM"] / tot["FTA"]) if tot["FTA"] > 0 else 0.0
+                rows.append({"id": t["id"], "abbrev": t["abbrev"], "name": t["name"], "games": g_tot, "stats": tot, "ranks": {}})
         for c in CATS:
             sr = sorted(rows, key=lambda x: x["stats"][c], reverse=(c != "TO"))
             for idx, r in enumerate(sr, 1):
@@ -1174,6 +1195,7 @@ def build_and_inject():
         "teams_act10": teams_act10,
         "teams_actual": teams_actual,
         "playoffs": {"w19": build_week(0), "w20": build_week(1), "w21": build_week(2), "w22": build_week(3)},
+        "playoffs_act10": {"w19": build_week(0, True), "w20": build_week(1, True), "w21": build_week(2, True), "w22": build_week(3, True)},
         "live_week": live_week,
         "other_weeks": other_weeks,
         "stat_consistency": stat_consistency,

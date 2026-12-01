@@ -235,8 +235,13 @@
           <button onclick="setPlayoffWeek('w22')" id="pw-w22"
             class="px-3 py-1.5 rounded-md border border-[var(--border)] font-medium">W22 (Finals)</button>
         </div>
-        <div class="text-xs text-[var(--muted-foreground)]">Weekly totals = Top-10 Hashtag per-game × NBA games in that
-          week</div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="flex items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-lg p-1">
+            <button onclick="setPlayoffBasis('act10')" id="pb-act10" class="px-2.5 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">2026-27 Actual Top-10</button>
+            <button onclick="setPlayoffBasis('ht')" id="pb-ht" class="px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)]">Hashtag Top-10</button>
+          </div>
+          <div id="playoffs-sub" class="text-[var(--muted-foreground)]">Weekly totals = Top-10 Actuals per-game × NBA games in that week</div>
+        </div>
       </div>
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto">
         <table class="w-full text-xs border-collapse">
@@ -360,8 +365,8 @@
           <span class="text-[var(--muted-foreground)]">Basis:</span>
           <select id="mu-basis" onchange="renderMatchup()"
             class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+            <option value="act10" selected>2026-27 Actual Top-10 (Incl. IR)</option>
             <option value="ht">Hashtag Top-10 (Incl. IR)</option>
-            <option value="act10">2026-27 Actual Top-10 (Incl. IR)</option>
             <option value="actual">2026-27 Actual Active</option>
             <option value="w19">Playoffs W19 (Play-In / Bye)</option>
             <option value="w20">Playoffs W20 (Quarterfinals)</option>
@@ -1404,8 +1409,26 @@
       }).join("");
     }
 
+    let playoffBasis = "act10";
+    function setPlayoffBasis(b) {
+      playoffBasis = b;
+      ["act10", "ht"].forEach(k => {
+        const btn = document.getElementById("pb-" + k);
+        if (!btn) return;
+        btn.className = k === b
+          ? "px-2.5 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
+          : "px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)]";
+      });
+      const sub = document.getElementById("playoffs-sub");
+      if (sub) sub.textContent = b === "act10"
+        ? "Weekly totals = Top-10 Actuals per-game × NBA games in that week"
+        : "Weekly totals = Top-10 Hashtag per-game × NBA games in that week";
+      renderPlayoffs();
+    }
     function renderPlayoffs() {
-      const rows = DATA.playoffs[playoffWeek];
+      const src = playoffBasis === "act10" ? (DATA.playoffs_act10 || DATA.playoffs) : DATA.playoffs;
+      const rows = src[playoffWeek] || [];
+      const modalBasis = playoffBasis === "act10" ? `${playoffWeek}_act10` : playoffWeek;
       document.getElementById("playoffs-tbody").innerHTML = rows.map((t, i) => {
         const isDDT = t.id === myTeamId, pct = (t.ap_pct * 100).toFixed(1);
         const catCells = CATS.map(c => {
@@ -1416,14 +1439,14 @@
       <td class="py-2 px-3 font-mono">${i + 1}</td>
       <td class="py-2 px-3 font-semibold ${isDDT ? "text-[var(--primary)]" : ""}">${t.abbrev} — ${t.name}</td>
       <td class="py-2 px-2 text-center font-mono font-semibold">${t.games}</td>
-      <td class="py-2 px-3"><button type="button" onclick="openAllPlayModal(${t.id}, '${playoffWeek}')" title="Click to see who ${escAttr(t.abbrev)} beats/loses to &amp; win probabilities" class="inline-flex items-center gap-2 hover:underline text-left"><div class="w-20 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:var(--chart-2)"></div></div><span class="font-mono">${t.ap_w}-${t.ap_l}${t.ap_t ? `-${t.ap_t}` : ""} (${pct}%)</span></button></td>
+      <td class="py-2 px-3"><button type="button" onclick="openAllPlayModal(${t.id}, '${modalBasis}')" title="Click to see who ${escAttr(t.abbrev)} beats/loses to &amp; win probabilities" class="inline-flex items-center gap-2 hover:underline text-left"><div class="w-20 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:var(--chart-2)"></div></div><span class="font-mono">${t.ap_w}-${t.ap_l}${t.ap_t ? `-${t.ap_t}` : ""} (${pct}%)</span></button></td>
       ${catCells}
     </tr>`;
       }).join("");
     }
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -2885,7 +2908,7 @@
 
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -3031,7 +3054,7 @@
       const idA = Number(document.getElementById("mu-team-a").value || 20);
       const idB = Number(document.getElementById("mu-team-b").value || 16);
       const basis = document.getElementById("mu-basis").value;
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       const tA = pool.find(t => t.id === idA), tB = pool.find(t => t.id === idB);
       if (!tA || !tB) return;
 
@@ -3666,7 +3689,7 @@
 
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -4642,7 +4665,7 @@
 
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -4931,7 +4954,7 @@
 
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -5569,7 +5592,7 @@
 
 
     function openAllPlayModal(teamId, basis) {
-      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : DATA.playoffs[basis]));
+      const pool = basis === "ht" ? DATA.teams_ht : (basis === "act10" ? DATA.teams_act10 : (basis === "actual" ? DATA.teams_actual : (basis.endsWith("_act10") ? (DATA.playoffs_act10?.[basis.replace("_act10", "")] || DATA.playoffs[basis.replace("_act10", "")]) : DATA.playoffs[basis])));
       if (!pool) return;
       const me = pool.find(t => t.id === teamId);
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
@@ -6468,7 +6491,7 @@
     const htBanner = document.getElementById("hashtag-missing-banner");
     if (htBanner) htBanner.classList.toggle("hidden", DATA.has_hashtag !== false);
     syncMyTeamUI(false);
-    setTab("teams"); setTeamView("table"); setTeamMode("ht"); setPlayoffWeek("w19"); setPlayerFilter("all");
+    setTab("teams"); setTeamView("table"); setTeamMode("act10"); setPlayoffBasis("act10"); setPlayoffWeek("w19"); setPlayerFilter("all");
   </script>
 </body>
 
