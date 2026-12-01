@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 INJ_CACHE_PATH = os.path.join(ROOT, "espn_injuries.json")
@@ -123,7 +124,7 @@ def build_team_actuals(league, act_records, incl_ir, CATS):
     return rows
 
 
-def build_and_inject():
+def build_and_inject(write_outputs=True):
     os.chdir(ROOT)
     env_path = os.path.join(ROOT, ".env")
     if os.path.exists(env_path):
@@ -1220,7 +1221,10 @@ def build_and_inject():
             "stds": {c: round(act_stds[c], 4) for c in CATS},
         },
         "players": players_out,
+        "proj_source": os.environ.get("HT_SOURCE", "ros"),
     }
+    if not write_outputs:
+        return data
     data_json = json.dumps(data)
     new_line = f"let DATA = {data_json};\n"
     with open(os.path.join(ROOT, "dashboard_data.js"), "w") as f:
@@ -1235,6 +1239,8 @@ def build_and_inject():
     with open(ws_html_path) as f:
         ws_html = f.read()
     for path in HTML_PATHS:
+        if path != ws_html_path and not os.path.isdir(os.path.dirname(path)):
+            continue  # extra copy destination doesn't exist on this machine
         if path != ws_html_path:
             # Keep the artifact copy self-contained (inlined DATA + static Tailwind CSS) for the IDE viewer
             art_html, c2 = re.subn(
@@ -1264,7 +1270,61 @@ def build_and_inject():
     return data
 
 
+def build_blend_variants():
+    """Build a full DATA object per local BLEND (see hashtag_blend.py) into dashboard_data_blends.js.
+
+    hashtag_analysis loads its CSV at import time, so each variant builds in a fresh
+    subprocess with HT_CSV pointing at that variant's generated CSV.
+    """
+    from hashtag_analysis import ht_rows, norm_name
+    from actuals_only import records as act_records
+    from hashtag_blend import write_blend_csvs
+
+    blends = {}
+    with tempfile.TemporaryDirectory() as csv_dir:
+        csv_paths = write_blend_csvs(csv_dir, ht_rows, act_records, norm_name)
+        for key, csv_path in csv_paths.items():
+            variant = build_one_variant(key, csv_path)
+            if variant is not None:
+                blends[key] = variant
+
+    fd, tmp = tempfile.mkstemp(dir=ROOT, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(f"window.DATA_BLENDS = {json.dumps(blends)};\n")
+        os.replace(tmp, os.path.join(ROOT, "dashboard_data_blends.js"))
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return list(blends)
+
+
+def build_one_variant(key, csv_path):
+    """Build DATA for one Hashtag CSV in a subprocess; return it, or None on failure."""
+    with tempfile.TemporaryDirectory() as td:
+        out_path = os.path.join(td, "data.json")
+        r = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "--variant-out", out_path],
+            cwd=ROOT,
+            env={**os.environ, "HT_CSV": csv_path, "HT_SOURCE": key},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if r.returncode != 0:
+            tail = (r.stderr.strip().splitlines() or ["unknown error"])[-1]
+            print(f"Warning: {key} build failed ({tail}); skipping it")
+            return None
+        with open(out_path) as f:
+            return json.load(f)
+
+
 if __name__ == "__main__":
+    if "--variant-out" in sys.argv:
+        out_path = sys.argv[sys.argv.index("--variant-out") + 1]
+        with open(out_path, "w") as f:
+            json.dump(build_and_inject(write_outputs=False), f)
+        sys.exit(0)
     if "--fetch" in sys.argv:
         subprocess.run([sys.executable, os.path.join(ROOT, "fetch_league.py")], check=True)
         try:
@@ -1276,4 +1336,5 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"Warning: injuries refresh failed, using cached espn_injuries.json ({e})")
     d = build_and_inject()
-    print(f"Refreshed DATA ({len(d['players'])} players) at {d['updated_at']}")
+    built = build_blend_variants()
+    print(f"Refreshed DATA ({len(d['players'])} players) at {d['updated_at']}; blends: {', '.join(built) or 'none'}")
