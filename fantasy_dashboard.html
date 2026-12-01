@@ -175,6 +175,10 @@
           <button onclick="setTeamView('box')" id="tv-box" class="px-2.5 py-1 rounded font-medium">Box &amp;
             Whisker</button>
         </div>
+        <div class="flex items-center gap-1 text-xs bg-[var(--card)] border border-[var(--border)] rounded-lg p-1" title="Switch between N-player team totals and per-player averages">
+          <button onclick="setTeamPerPlayer(false)" id="tpp-total" class="px-2.5 py-1 rounded font-medium">Team Total</button>
+          <button onclick="setTeamPerPlayer(true)" id="tpp-player" class="px-2.5 py-1 rounded font-medium">Per-Player</button>
+        </div>
         <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
           <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm inline-block"
               style="background:rgba(34,197,94,0.28)"></span> 1–5</span>
@@ -220,10 +224,6 @@
             stronger (TO reversed). Click teams below (or dots on the chart) to compare multiple teams at once.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-            <input id="box-per-player" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
-            <span>Per-player (/10)</span>
-          </label>
           <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
             <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
             <span>Overlay PDF</span>
@@ -1357,11 +1357,25 @@
 
     const expandedTeams = new Set();
     let teamTopN = 10;
+    let teamPerPlayer = true;
+    function setTeamPerPlayer(flag) {
+      teamPerPlayer = !!flag;
+      const bTot = document.getElementById("tpp-total"), bPl = document.getElementById("tpp-player");
+      if (bTot) bTot.className = !teamPerPlayer
+        ? "px-2.5 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
+        : "px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      if (bPl) bPl.className = teamPerPlayer
+        ? "px-2.5 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
+        : "px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      renderTeams();
+      if (teamView === "box") drawBoxPlot();
+    }
     function changeTeamTopN(delta) {
       teamTopN = Math.max(8, Math.min(13, teamTopN + delta));
       const el = document.getElementById("topn-val");
       if (el) el.textContent = String(teamTopN);
       renderTeams();
+      if (teamView === "box") drawBoxPlot();
     }
     function buildTopNTeams(mode, n) {
       const isHT = mode === "ht";
@@ -1421,12 +1435,15 @@
         ? DATA.teams_actual
         : (teamTopN === 10 ? (teamMode === "ht" ? DATA.teams_ht : DATA.teams_act10) : buildTopNTeams(teamMode, teamTopN));
       const isHT = teamMode === "ht";
+      const nPlayers = teamMode === "actual" ? 10 : teamTopN;
       const statIdx = [4, 5, 6, 7, 8, 3, 1, 2, 9]; // maps CATS order -> [mpg,fg,ft,tpm,pts,reb,ast,stl,blk,to]
 
       document.getElementById("teams-tbody").innerHTML = rows.map((t, i) => {
         const isDDT = t.id === myTeamId, pct = (t.ap_pct * 100).toFixed(1), isExp = expandedTeams.has(t.id);
         const catCells = CATS.map(c => {
-          const r = t.ranks[c], val = c.includes("%") ? t.stats[c].toFixed(3).replace(/^0/, "") : t.stats[c].toFixed(1);
+          const r = t.ranks[c];
+          const raw = (teamPerPlayer && !c.includes("%")) ? t.stats[c] / nPlayers : t.stats[c];
+          const val = c.includes("%") ? raw.toFixed(3).replace(/^0/, "") : raw.toFixed(1);
           return `<td class="py-2 px-1.5 text-center border-l border-[var(--border)]" style="${rankBg(r)}"><div class="font-semibold">${r}</div><div class="text-[11px] opacity-75">${val}</div></td>`;
         }).join("");
         let html = `<tr class="border-b border-[var(--border)] ${isDDT ? "ring-2 ring-inset ring-[var(--primary)] bg-[var(--card)]" : ""}">
@@ -4638,7 +4655,10 @@
             const c2 = cs.getPropertyValue("--chart-2").trim() || "#10b981";
             const amber = "#f59e0b";
 
-            const teams = teamMode === "ht" ? DATA.teams_ht : (teamMode === "act10" ? DATA.teams_act10 : DATA.teams_actual);
+            const teams = teamMode === "actual"
+              ? DATA.teams_actual
+              : (teamTopN === 10 ? (teamMode === "ht" ? DATA.teams_ht : DATA.teams_act10) : buildTopNTeams(teamMode, teamTopN));
+            const nPlayers = teamMode === "actual" ? 10 : teamTopN;
             populateBoxCompare(teams);
             const highlightSet = new Set(boxSelectedTids);
             if (boxHoverTid) highlightSet.add(boxHoverTid);
@@ -4648,8 +4668,7 @@
             const rowH = (h - pad.t - pad.b) / BOX_CATS.length;
             boxHits = [];
 
-            const perPlayer = document.getElementById("box-per-player")?.checked !== false;
-            const boxVal = (cat, t) => (perPlayer && cat !== "FG%" && cat !== "FT%") ? t.stats[cat] / 10 : t.stats[cat];
+            const boxVal = (cat, t) => (teamPerPlayer && cat !== "FG%" && cat !== "FT%") ? t.stats[cat] / nPlayers : t.stats[cat];
             BOX_CATS.forEach((cat, rIdx) => {
               const cy = pad.t + (rIdx + 0.62) * rowH;
               const rev = cat === "TO";
@@ -4726,7 +4745,7 @@
               const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
                 const ct = teams.find(t => t.id === tid);
-                return ct ? [tid, Math.max(getCatSd(cat, boxVal(cat, ct), ct, teams) / Math.sqrt(10), 1e-9)] : null;
+                return ct ? [tid, Math.max(getCatSd(cat, boxVal(cat, ct), ct, teams) / Math.sqrt(nPlayers), 1e-9)] : null;
               }).filter(Boolean) : [];
               const sdByTid = new Map(sdEntries);
               const minSd = sdEntries.length ? Math.min(...sdEntries.map(e => e[1])) : 1;
@@ -6748,7 +6767,7 @@
           const htBanner = document.getElementById("hashtag-missing-banner");
           if (htBanner) htBanner.classList.toggle("hidden", DATA.has_hashtag !== false);
           syncMyTeamUI(false);
-          setTab("teams"); setTeamView("table"); setTeamMode("act10"); setPlayoffBasis("act10"); setPlayoffWeek("w19"); setPlayerFilter("all");
+          setTab("teams"); setTeamView("table"); setTeamPerPlayer(true); setTeamMode("act10"); setPlayoffBasis("act10"); setPlayoffWeek("w19"); setPlayerFilter("all");
   </script>
 </body>
 
