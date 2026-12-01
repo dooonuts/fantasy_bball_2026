@@ -1030,7 +1030,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-semibold">Per-Team Per-Player Normalized SD (Equal-Games Basis)</h3>
-              <p id="team-sd-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Per-player mean and ±SD (normalized by 1/√10); FG% &amp; FT% SD scaled by each team's FGA/FTA volume.</p>
+              <p id="team-sd-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Per-player mean and weekly ±SD (3.5g CV); FG% &amp; FT% SD scaled by each team's FGA/FTA volume.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-0.5">
@@ -2097,8 +2097,8 @@
       const nP = teamSdTopN;
       if (sub) {
         sub.textContent = teamSdPerPlayer
-          ? `Per-player mean (Top-${nP} / ${nP}) & ±SD (normalized by 1/√${nP}); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`
-          : `Team Total mean (Top-${nP}) & ±SD (normalized by 1/√${nP}); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`;
+          ? `Per-player mean (Top-${nP} / ${nP}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`
+          : `Team Total mean (Top-${nP}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`;
       }
       const rows = [...pool].sort((a, b) => (b.fga ?? 0) - (a.fga ?? 0));
       wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
@@ -2121,14 +2121,13 @@
         </thead>
         <tbody>${rows.map((t, i) => {
           const isDDT = t.id === myTeamId;
-          const invSqrtN = 1 / Math.sqrt(nP);
-          const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * invSqrtN * 100;
-          const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * invSqrtN * 100;
+          const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * 100;
+          const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * 100;
           const fgMean = t.stats["FG%"].toFixed(3).replace(/^0/, "");
           const ftMean = t.stats["FT%"].toFixed(3).replace(/^0/, "");
           const cCell = c => {
             const val = teamSdPerPlayer ? (t.stats[c] / nP) : t.stats[c];
-            const sd = getCatSd(c, val, t, pool) * invSqrtN;
+            const sd = getCatSd(c, val, t, pool);
             return `<td class="py-1.5 px-2 text-right"><div class="font-bold">±${sd.toFixed(2)}</div><div class="text-[10px] text-[var(--muted-foreground)]">${val.toFixed(1)}</div></td>`;
           };
           const fgaVal = teamSdPerPlayer ? ((t.fga ?? 0) / nP) : (t.fga ?? 0);
@@ -4785,7 +4784,7 @@
               const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
                 const ct = teams.find(t => t.id === tid);
-                return ct ? [tid, Math.max(getCatSd(cat, boxVal(cat, ct), ct, teams) / Math.sqrt(nPlayers), 1e-9)] : null;
+                return ct ? [tid, Math.max(getCatSd(cat, boxVal(cat, ct), ct, teams), 1e-9)] : null;
               }).filter(Boolean) : [];
               const sdByTid = new Map(sdEntries);
               const minSd = sdEntries.length ? Math.min(...sdEntries.map(e => e[1])) : 1;
