@@ -221,7 +221,7 @@
         </div>
         <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
           <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
-          <span>Overlay ±1 SD</span>
+          <span>Overlay PDF</span>
         </label>
         <button type="button" onclick="clearBoxCompare()"
           class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
@@ -4643,7 +4643,7 @@
             boxHits = [];
 
             BOX_CATS.forEach((cat, rIdx) => {
-              const cy = pad.t + (rIdx + 0.44) * rowH;
+              const cy = pad.t + (rIdx + 0.55) * rowH;
               const rev = cat === "TO";
               const vals = teams.map(t => t.stats[cat]);
               const st = catStats(vals);
@@ -4678,7 +4678,7 @@
               ctx.beginPath(); ctx.moveTo(xWHi, cy - 6); ctx.lineTo(xWHi, cy + 6); ctx.stroke();
 
               // IQR Box
-              const bh = 18;
+              const bh = 14;
               ctx.fillStyle = c1; ctx.globalAlpha = 0.22;
               ctx.fillRect(xQ1, cy - bh / 2, Math.max(2, xQ3 - xQ1), bh);
               ctx.globalAlpha = 1;
@@ -4694,9 +4694,9 @@
               const lowTeam = rev ? sortedTeams[sortedTeams.length - 1] : sortedTeams[0];
               const highTeam = rev ? sortedTeams[0] : sortedTeams[sortedTeams.length - 1];
               ctx.fillStyle = muted; ctx.font = "10px monospace";
-              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, lowTeam.stats[cat])}`, xMin, cy + 20);
-              ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 20);
-              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, highTeam.stats[cat])}`, xMax, cy + 20);
+              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, lowTeam.stats[cat])}`, xMin, cy + 17);
+              ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 17);
+              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, highTeam.stats[cat])}`, xMax, cy + 17);
 
               // All 20 team dots (draw unselected first, then selected teams, then hovered/DDT on top)
               sortedTeams.forEach((t, idx) => {
@@ -4714,31 +4714,58 @@
               const drawOrder = [...highlightSet].sort((a, b) => (a === myTeamId ? 1 : (b === myTeamId ? -1 : 0)));
               const labelXs = [];
               const showSd = document.getElementById("box-show-sd")?.checked !== false;
-              drawOrder.forEach((tid, dIdx) => {
+              const pdfBaseY = cy - bh / 2 - 1;
+              const maxPdfH = 16;
+              const sdEntries = showSd ? drawOrder.map(tid => {
+                const ct = teams.find(t => t.id === tid);
+                return ct ? [tid, Math.max(getCatSd(cat, ct.stats[cat], ct, teams), 1e-9)] : null;
+              }).filter(Boolean) : [];
+              const sdByTid = new Map(sdEntries);
+              const minSd = sdEntries.length ? Math.min(...sdEntries.map(e => e[1])) : 1;
+
+              drawOrder.forEach(tid => {
                 const ct = teams.find(t => t.id === tid);
                 if (!ct) return;
                 const val = ct.stats[cat];
                 const dx = xMap(val);
                 const col = getBoxTeamColor(tid, c2);
                 const isHov = tid === boxHoverTid && !boxSelectedTids.has(tid);
+                let peakH = 0;
                 if (showSd) {
-                  const sdVal = getCatSd(cat, val, ct, teams);
-                  const xL = Math.max(pad.l, Math.min(w - pad.r, xMap(val - sdVal)));
-                  const xR = Math.max(pad.l, Math.min(w - pad.r, xMap(val + sdVal)));
-                  const sy = cy + (drawOrder.length > 1 ? ((dIdx % 3) - 1) * 3 : 0);
+                  const sdVal = sdByTid.get(tid);
+                  peakH = Math.max(6, maxPdfH * (minSd / sdVal));
+                  const steps = 60;
+                  const pts = [];
+                  for (let i = 0; i <= steps; i++) {
+                    const z = -3 + (6 * i) / steps;
+                    const px = Math.max(pad.l, Math.min(w - pad.r, xMap(val + z * sdVal)));
+                    const py = pdfBaseY - peakH * Math.exp(-0.5 * z * z);
+                    pts.push([px, py]);
+                  }
                   ctx.save();
-                  ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.72;
-                  ctx.beginPath(); ctx.moveTo(xL, sy); ctx.lineTo(xR, sy);
-                  ctx.moveTo(xL, sy - 4); ctx.lineTo(xL, sy + 4);
-                  ctx.moveTo(xR, sy - 4); ctx.lineTo(xR, sy + 4);
-                  ctx.stroke();
+                  ctx.beginPath();
+                  ctx.moveTo(pts[0][0], pdfBaseY);
+                  for (const [px, py] of pts) ctx.lineTo(px, py);
+                  ctx.lineTo(pts[pts.length - 1][0], pdfBaseY);
+                  ctx.closePath();
+                  ctx.fillStyle = col; ctx.globalAlpha = 0.18; ctx.fill();
+
+                  ctx.beginPath();
+                  pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+                  ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.88; ctx.stroke();
+
+                  ctx.beginPath();
+                  ctx.moveTo(dx, cy); ctx.lineTo(dx, pdfBaseY - peakH);
+                  ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = 0.45; ctx.stroke();
                   ctx.restore();
                 }
                 ctx.beginPath(); ctx.arc(dx, cy, tid === myTeamId ? 5.8 : 5.2, 0, Math.PI * 2);
                 ctx.fillStyle = col; ctx.fill();
                 ctx.strokeStyle = "#fff"; ctx.lineWidth = tid === myTeamId || isHov ? 1.5 : 1.2; ctx.stroke();
                 const tier = labelXs.filter(px => Math.abs(px - dx) < 28).length;
-                const ly = cy - 11 - (tier % 2) * 10;
+                const ly = showSd
+                  ? Math.max(pad.t + rIdx * rowH + 6, pdfBaseY - peakH - 3 - (tier % 2) * 9)
+                  : (cy - 11 - (tier % 2) * 10);
                 labelXs.push(dx);
                 ctx.fillStyle = col; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
                 ctx.fillText(ct.abbrev, dx, ly);
