@@ -650,11 +650,11 @@
               <option value="roster">Selected Team Roster</option>
               <option value="all">All 219 Players</option>
             </select>
-            <select id="punt-sort" onchange="renderPuntExplorer()"
+            <select id="punt-sort" onchange="puntSortManual=true;renderPuntExplorer()"
               class="px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
-              <option value="gain" selected>Sort: Fit Gain (Punt Z − Nominal Z)</option>
+              <option value="punt" selected>Sort: Punt-Adjusted Z</option>
+              <option value="gain">Sort: Fit Gain (Punt Z − Nominal Z)</option>
               <option value="tboost">Sort: Improve Target Boost</option>
-              <option value="punt">Sort: Punt-Adjusted Z</option>
               <option value="nom">Sort: Nominal 9-Cat Z</option>
             </select>
           </div>
@@ -4855,6 +4855,13 @@
             return cands.slice(0, 2);
           }
 
+          let puntSortManual = false;
+          function syncPuntSortDefault() {
+            if (puntSortManual) return;
+            const s = document.getElementById("punt-sort");
+            if (s) s.value = puntSet.size > 0 ? "punt" : "nom";
+          }
+
           function selectPuntTeam(tid) {
             const teams = getTeamPoolForPunt();
             const t = teams.find(x => x.id === Number(tid));
@@ -4866,6 +4873,7 @@
                 puntSet = new Set(sorted.slice(0, 2));
               }
             }
+            syncPuntSortDefault();
             renderPuntPills();
             renderPuntExplorer();
             renderPuntPlayerFit();
@@ -4874,6 +4882,7 @@
 
           function togglePuntCat(c) {
             if (puntSet.has(c)) puntSet.delete(c); else puntSet.add(c);
+            syncPuntSortDefault();
             renderPuntPills();
             renderPuntExplorer();
           }
@@ -4902,10 +4911,10 @@
           }
 
           function renderPuntExplorer() {
-            const tid = Number(document.getElementById("punt-team")?.value || 20);
+            const tid = Number(document.getElementById("punt-team")?.value || myTeamId);
             const basis = document.getElementById("punt-basis")?.value || "act";
             const pool = document.getElementById("punt-pool")?.value || "ext";
-            const sortBy = document.getElementById("punt-sort")?.value || "gain";
+            const sortBy = document.getElementById("punt-sort")?.value || (puntSet.size > 0 ? "punt" : "nom");
             const teams = getTeamPoolForPunt();
             const team = teams.find(x => x.id === tid);
             const impTargets = team ? detectImproveTargets(team, teams) : [];
@@ -4931,7 +4940,7 @@
             document.getElementById("punt-tbody").innerHTML = rows.slice(0, 60).map((r, idx) => {
               const p = r.p;
               const dragStr = r.drags.sort((a, b) => a.v - b.v).map(d => `${d.c} ${d.v >= 0 ? "+" : ""}${d.v.toFixed(2)}`).join(" · ") || "None";
-              const gainBg = r.gain >= 3.0 ? "background:rgba(34,197,94,0.34);font-weight:700;" : (r.gain >= 1.5 ? "background:rgba(34,197,94,0.18);font-weight:600;" : (r.gain < 0 ? "background:rgba(239,68,68,0.2);" : ""));
+              const gainBg = r.gain >= 3.0 ? "background:rgba(34,197,94,0.18);font-weight:700;" : (r.gain >= 1.5 ? "background:rgba(34,197,94,0.10);font-weight:600;" : (r.gain < 0 ? "background:rgba(239,68,68,0.12);" : ""));
               return `<tr class="border-b border-[var(--border)]">
       <td class="py-1.5 px-2 font-mono font-semibold">${idx + 1}</td>
       <td class="py-1.5 px-2">${pBtn(p.name)} <span class="text-[10px] text-[var(--muted-foreground)]">(${p.nba})</span></td>
