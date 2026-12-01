@@ -1029,8 +1029,8 @@
         <div class="pt-3 border-t border-[var(--border)] space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-semibold">Per-Team Expected Weekly SD (1-Week Matchup Volatility)</h3>
-              <p id="team-sd-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">FG% &amp; FT% SD scaled by each team's Top-10 FGA/FTA volume (√(Med/Att)); counting-stat weekly SDs = 3.5g × CV.</p>
+              <h3 class="text-sm font-semibold">Per-Team Per-Player Normalized SD (Equal-Games Basis)</h3>
+              <p id="team-sd-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Per-player mean and ±SD (normalized by 1/√10); FG% &amp; FT% SD scaled by each team's FGA/FTA volume.</p>
             </div>
             <div class="flex items-center gap-1 text-xs">
               <button onclick="setTeamSdBasis('act10')" id="tsd-act10" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Actual Top-10</button>
@@ -2064,7 +2064,7 @@
       const pool = teamSdBasis === "ht" ? (DATA.teams_ht || []) : (DATA.teams_act10 || []);
       if (!pool.length) return;
       if (sub) {
-        sub.textContent = `FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by Top-10 FGA/FTA" : "Flat League SD"}); counting-stat weekly SDs = Top-10 × 3.5g × CV.`;
+        sub.textContent = `Per-player mean (Top-10 / 10) & ±SD (normalized by 1/√10); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`;
       }
       const rows = [...pool].sort((a, b) => (b.fga ?? 0) - (a.fga ?? 0));
       wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
@@ -2072,9 +2072,9 @@
           <tr>
             <th class="py-1.5 px-2 text-left">#</th>
             <th class="py-1.5 px-2 text-left">Team</th>
-            <th class="py-1.5 px-2 text-right">FGA/g</th>
+            <th class="py-1.5 px-2 text-right">FGA/p</th>
             <th class="py-1.5 px-2 text-right text-[var(--primary)]">FG% ±SD</th>
-            <th class="py-1.5 px-2 text-right">FTA/g</th>
+            <th class="py-1.5 px-2 text-right">FTA/p</th>
             <th class="py-1.5 px-2 text-right text-[var(--primary)]">FT% ±SD</th>
             <th class="py-1.5 px-2 text-right">PTS ±SD</th>
             <th class="py-1.5 px-2 text-right">REB ±SD</th>
@@ -2087,21 +2087,22 @@
         </thead>
         <tbody>${rows.map((t, i) => {
           const isDDT = t.id === myTeamId;
-          const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * 100;
-          const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * 100;
+          const invSqrt10 = 1 / Math.sqrt(10);
+          const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * invSqrt10 * 100;
+          const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * invSqrt10 * 100;
           const fgMean = t.stats["FG%"].toFixed(3).replace(/^0/, "");
           const ftMean = t.stats["FT%"].toFixed(3).replace(/^0/, "");
           const cCell = c => {
-            const mean = (t.stats[c] * 3.5).toFixed(1);
-            const sd = (getCatSd(c, t.stats[c], t, pool) * 3.5).toFixed(1);
-            return `<td class="py-1.5 px-2 text-right"><div class="font-bold">±${sd}</div><div class="text-[10px] text-[var(--muted-foreground)]">${mean}</div></td>`;
+            const perP = t.stats[c] / 10;
+            const sd = getCatSd(c, perP, t, pool) * invSqrt10;
+            return `<td class="py-1.5 px-2 text-right"><div class="font-bold">±${sd.toFixed(2)}</div><div class="text-[10px] text-[var(--muted-foreground)]">${perP.toFixed(1)}</div></td>`;
           };
           return `<tr class="border-b border-[var(--border)] ${isDDT ? "ring-2 ring-inset ring-[var(--primary)] bg-[var(--background)] font-semibold" : ""}">
             <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${i + 1}</td>
             <td class="py-1.5 px-2 whitespace-nowrap font-sans">${escHtml(t.abbrev)} <span class="text-[10px] text-[var(--muted-foreground)]">${escHtml(t.name)}</span></td>
-            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fga ?? 0).toFixed(1)}</td>
+            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${((t.fga ?? 0) / 10).toFixed(1)}</td>
             <td class="py-1.5 px-2 text-right"><div class="font-bold">±${fgSd.toFixed(2)}%</div><div class="text-[10px] text-[var(--muted-foreground)]">${fgMean}</div></td>
-            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fta ?? 0).toFixed(1)}</td>
+            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${((t.fta ?? 0) / 10).toFixed(1)}</td>
             <td class="py-1.5 px-2 text-right"><div class="font-bold">±${ftSd.toFixed(2)}%</div><div class="text-[10px] text-[var(--muted-foreground)]">${ftMean}</div></td>
             ${["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO"].map(cCell).join("")}
           </tr>`;
