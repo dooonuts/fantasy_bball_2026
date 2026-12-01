@@ -219,13 +219,19 @@
           <p class="text-xs text-[var(--muted-foreground)]">Min / Q1 / Median / Q3 / Max per category — further right =
             stronger (TO reversed). Click teams below (or dots on the chart) to compare multiple teams at once.</p>
         </div>
-        <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-          <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
-          <span>Overlay PDF (per-player)</span>
-        </label>
-        <button type="button" onclick="clearBoxCompare()"
-          class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
-          (DDT only)</button>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            <input id="box-per-player" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
+            <span>Per-player (/10)</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
+            <span>Overlay PDF</span>
+          </label>
+          <button type="button" onclick="clearBoxCompare()"
+            class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
+            (DDT only)</button>
+        </div>
       </div>
       <div id="box-compare-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
       <canvas id="box-canvas" class="w-full cursor-pointer" style="height:640px"></canvas>
@@ -4642,10 +4648,12 @@
             const rowH = (h - pad.t - pad.b) / BOX_CATS.length;
             boxHits = [];
 
+            const perPlayer = document.getElementById("box-per-player")?.checked !== false;
+            const boxVal = (cat, t) => (perPlayer && cat !== "FG%" && cat !== "FT%") ? t.stats[cat] / 10 : t.stats[cat];
             BOX_CATS.forEach((cat, rIdx) => {
               const cy = pad.t + (rIdx + 0.62) * rowH;
               const rev = cat === "TO";
-              const vals = teams.map(t => t.stats[cat]);
+              const vals = teams.map(t => boxVal(cat, t));
               const st = catStats(vals);
               const span = (st.max - st.min) || 1;
               const xMap = v => pad.l + ((rev ? (st.max - v) : (v - st.min)) / span) * plotW;
@@ -4665,7 +4673,7 @@
                 const rk = ddt.ranks[cat];
                 ctx.fillStyle = rk <= 6 ? c2 : (rk <= 13 ? amber : "#ef4444");
                 ctx.font = "11px monospace";
-                ctx.fillText(`DDT ${fmtCat(cat, ddt.stats[cat])} (#${rk})`, 4, cy + 13);
+                ctx.fillText(`DDT ${fmtCat(cat, boxVal(cat, ddt))} (#${rk})`, 4, cy + 13);
               }
 
               // Whisker line (1.5xIQR fences; extremes may extend as outliers)
@@ -4690,21 +4698,21 @@
               ctx.beginPath(); ctx.moveTo(xMed, cy - bh / 2); ctx.lineTo(xMed, cy + bh / 2); ctx.stroke();
 
               // Min / Med / Max extreme labels (with team abbrev)
-              const sortedTeams = [...teams].sort((a, b) => a.stats[cat] - b.stats[cat]);
+              const sortedTeams = [...teams].sort((a, b) => boxVal(cat, a) - boxVal(cat, b));
               const lowTeam = rev ? sortedTeams[sortedTeams.length - 1] : sortedTeams[0];
               const highTeam = rev ? sortedTeams[0] : sortedTeams[sortedTeams.length - 1];
               ctx.fillStyle = muted; ctx.font = "10px monospace";
-              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, lowTeam.stats[cat])}`, xMin, cy + 16);
+              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, boxVal(cat, lowTeam))}`, xMin, cy + 16);
               ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 16);
-              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, highTeam.stats[cat])}`, xMax, cy + 16);
+              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, boxVal(cat, highTeam))}`, xMax, cy + 16);
 
               // All 20 team dots (draw unselected first, then selected teams, then hovered/DDT on top)
               sortedTeams.forEach((t, idx) => {
-                const val = t.stats[cat];
+                const val = boxVal(cat, t);
                 const isOut = val < st.loFence || val > st.hiFence;
                 const dx = xMap(val);
                 const dy = isOut ? cy : (cy + ((idx % 5) - 2) * 2.6);
-                boxHits.push({ x: dx, y: dy, t, cat, st, isOut });
+                boxHits.push({ x: dx, y: dy, t, cat, st, isOut, val });
                 if (highlightSet.has(t.id)) return;
                 ctx.beginPath(); ctx.arc(dx, dy, isOut ? 4.2 : 3.2, 0, Math.PI * 2);
                 ctx.fillStyle = isOut ? "#ef4444" : c1; ctx.globalAlpha = isOut ? 0.9 : 0.5; ctx.fill(); ctx.globalAlpha = 1;
@@ -4718,7 +4726,7 @@
               const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
                 const ct = teams.find(t => t.id === tid);
-                return ct ? [tid, Math.max(getCatSd(cat, ct.stats[cat], ct, teams) / Math.sqrt(10), 1e-9)] : null;
+                return ct ? [tid, Math.max(getCatSd(cat, boxVal(cat, ct), ct, teams) / Math.sqrt(10), 1e-9)] : null;
               }).filter(Boolean) : [];
               const sdByTid = new Map(sdEntries);
               const minSd = sdEntries.length ? Math.min(...sdEntries.map(e => e[1])) : 1;
@@ -4726,7 +4734,7 @@
               drawOrder.forEach(tid => {
                 const ct = teams.find(t => t.id === tid);
                 if (!ct) return;
-                const val = ct.stats[cat];
+                const val = boxVal(cat, ct);
                 const dx = xMap(val);
                 const col = getBoxTeamColor(tid, c2);
                 const isHov = tid === boxHoverTid && !boxSelectedTids.has(tid);
@@ -4795,7 +4803,7 @@
             const newTid = best ? best.t.id : null;
             if (newTid !== boxHoverTid) { boxHoverTid = newTid; drawBoxPlot(); }
             document.getElementById("box-tip").textContent = best
-              ? `${best.t.abbrev} (${best.t.name}) | ${best.cat}: ${fmtCat(best.cat, best.t.stats[best.cat])} (#${best.t.ranks[best.cat]}/20)${best.isOut ? " [OUTLIER]" : ""} | League Min=${fmtCat(best.cat, best.st.min)} · Q1=${fmtCat(best.cat, best.st.q1)} · Med=${fmtCat(best.cat, best.st.med)} · Q3=${fmtCat(best.cat, best.st.q3)} · Max=${fmtCat(best.cat, best.st.max)}`
+              ? `${best.t.abbrev} (${best.t.name}) | ${best.cat}: ${fmtCat(best.cat, best.val)} (#${best.t.ranks[best.cat]}/20)${best.isOut ? " [OUTLIER]" : ""} | League Min=${fmtCat(best.cat, best.st.min)} · Q1=${fmtCat(best.cat, best.st.q1)} · Med=${fmtCat(best.cat, best.st.med)} · Q3=${fmtCat(best.cat, best.st.q3)} · Max=${fmtCat(best.cat, best.st.max)}`
               : "";
           });
           document.getElementById("box-canvas").addEventListener("mouseleave", () => {
