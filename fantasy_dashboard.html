@@ -228,7 +228,7 @@
           (DDT only)</button>
       </div>
       <div id="box-compare-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
-      <canvas id="box-canvas" class="w-full cursor-pointer" style="height:500px"></canvas>
+      <canvas id="box-canvas" class="w-full cursor-pointer" style="height:640px"></canvas>
       <div id="box-tip" class="text-xs min-h-[20px] text-[var(--muted-foreground)] font-mono"></div>
     </div>
     <!-- TAB 2: PLAYOFFS -->
@@ -4643,7 +4643,7 @@
             boxHits = [];
 
             BOX_CATS.forEach((cat, rIdx) => {
-              const cy = pad.t + (rIdx + 0.55) * rowH;
+              const cy = pad.t + (rIdx + 0.62) * rowH;
               const rev = cat === "TO";
               const vals = teams.map(t => t.stats[cat]);
               const st = catStats(vals);
@@ -4678,7 +4678,7 @@
               ctx.beginPath(); ctx.moveTo(xWHi, cy - 6); ctx.lineTo(xWHi, cy + 6); ctx.stroke();
 
               // IQR Box
-              const bh = 14;
+              const bh = 12;
               ctx.fillStyle = c1; ctx.globalAlpha = 0.22;
               ctx.fillRect(xQ1, cy - bh / 2, Math.max(2, xQ3 - xQ1), bh);
               ctx.globalAlpha = 1;
@@ -4694,9 +4694,9 @@
               const lowTeam = rev ? sortedTeams[sortedTeams.length - 1] : sortedTeams[0];
               const highTeam = rev ? sortedTeams[0] : sortedTeams[sortedTeams.length - 1];
               ctx.fillStyle = muted; ctx.font = "10px monospace";
-              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, lowTeam.stats[cat])}`, xMin, cy + 17);
-              ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 17);
-              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, highTeam.stats[cat])}`, xMax, cy + 17);
+              ctx.textAlign = "left"; ctx.fillText(`${lowTeam.abbrev} ${fmtCat(cat, lowTeam.stats[cat])}`, xMin, cy + 16);
+              ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 16);
+              ctx.textAlign = "right"; ctx.fillText(`${highTeam.abbrev} ${fmtCat(cat, highTeam.stats[cat])}`, xMax, cy + 16);
 
               // All 20 team dots (draw unselected first, then selected teams, then hovered/DDT on top)
               sortedTeams.forEach((t, idx) => {
@@ -4714,8 +4714,8 @@
               const drawOrder = [...highlightSet].sort((a, b) => (a === myTeamId ? 1 : (b === myTeamId ? -1 : 0)));
               const labelXs = [];
               const showSd = document.getElementById("box-show-sd")?.checked !== false;
-              const pdfBaseY = cy - bh / 2 - 1;
-              const maxPdfH = 16;
+              const pdfBaseY = cy - bh / 2 - 2;
+              const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
                 const ct = teams.find(t => t.id === tid);
                 return ct ? [tid, Math.max(getCatSd(cat, ct.stats[cat], ct, teams), 1e-9)] : null;
@@ -4733,30 +4733,34 @@
                 let peakH = 0;
                 if (showSd) {
                   const sdVal = sdByTid.get(tid);
-                  peakH = Math.max(6, maxPdfH * (minSd / sdVal));
-                  const steps = 60;
+                  peakH = Math.max(8, maxPdfH * (minSd / sdVal));
+                  const steps = 64;
                   const pts = [];
                   for (let i = 0; i <= steps; i++) {
                     const z = -3 + (6 * i) / steps;
-                    const px = Math.max(pad.l, Math.min(w - pad.r, xMap(val + z * sdVal)));
+                    const px = xMap(val + z * sdVal);
                     const py = pdfBaseY - peakH * Math.exp(-0.5 * z * z);
                     pts.push([px, py]);
                   }
                   ctx.save();
                   ctx.beginPath();
+                  ctx.rect(pad.l, pad.t + rIdx * rowH - 3, plotW, rowH);
+                  ctx.clip();
+
+                  ctx.beginPath();
                   ctx.moveTo(pts[0][0], pdfBaseY);
                   for (const [px, py] of pts) ctx.lineTo(px, py);
                   ctx.lineTo(pts[pts.length - 1][0], pdfBaseY);
                   ctx.closePath();
-                  ctx.fillStyle = col; ctx.globalAlpha = 0.18; ctx.fill();
+                  ctx.fillStyle = col; ctx.globalAlpha = 0.2; ctx.fill();
 
                   ctx.beginPath();
                   pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-                  ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.88; ctx.stroke();
+                  ctx.strokeStyle = col; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.9; ctx.stroke();
 
                   ctx.beginPath();
                   ctx.moveTo(dx, cy); ctx.lineTo(dx, pdfBaseY - peakH);
-                  ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = 0.45; ctx.stroke();
+                  ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.stroke();
                   ctx.restore();
                 }
                 ctx.beginPath(); ctx.arc(dx, cy, tid === myTeamId ? 5.8 : 5.2, 0, Math.PI * 2);
@@ -4764,11 +4768,11 @@
                 ctx.strokeStyle = "#fff"; ctx.lineWidth = tid === myTeamId || isHov ? 1.5 : 1.2; ctx.stroke();
                 const tier = labelXs.filter(px => Math.abs(px - dx) < 28).length;
                 const ly = showSd
-                  ? Math.max(pad.t + rIdx * rowH + 6, pdfBaseY - peakH - 3 - (tier % 2) * 9)
+                  ? Math.max(pad.t + rIdx * rowH + 8, pdfBaseY - peakH - 4 - (tier % 2) * 9)
                   : (cy - 11 - (tier % 2) * 10);
                 labelXs.push(dx);
                 ctx.fillStyle = col; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
-                ctx.fillText(ct.abbrev, dx, ly);
+                ctx.fillText(ct.abbrev, Math.min(w - pad.r - 12, Math.max(pad.l + 12, dx)), ly);
               });
             });
           }
