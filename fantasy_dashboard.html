@@ -1016,6 +1016,19 @@
           </div>
           <div id="stat-corr-wrap" class="overflow-x-auto"></div>
         </div>
+        <div class="pt-3 border-t border-[var(--border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">Per-Team Expected Weekly SD (1-Week Matchup Volatility)</h3>
+              <p id="team-sd-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">FG% &amp; FT% SD scaled by each team's Top-10 FGA/FTA volume (√(Med/Att)); counting-stat weekly SDs = 3.5g × CV.</p>
+            </div>
+            <div class="flex items-center gap-1 text-xs">
+              <button onclick="setTeamSdBasis('act10')" id="tsd-act10" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Actual Top-10</button>
+              <button onclick="setTeamSdBasis('ht')" id="tsd-ht" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Hashtag Top-10</button>
+            </div>
+          </div>
+          <div id="team-sd-wrap" class="overflow-x-auto max-h-[360px] overflow-y-auto"></div>
+        </div>
       </div>
 
       <div id="opps-panel-waiver"
@@ -1650,6 +1663,7 @@
         }).join("") || `<tr><td colspan="12" class="py-4 text-center text-[var(--muted-foreground)]">No completed weeks available yet.</td></tr>`;
       }
       renderStatCorrMatrix();
+      renderTeamStatSd();
 
       const outByNba = {};
       DATA.players.forEach(p => {
@@ -1946,10 +1960,12 @@
     function setStatCorrSeason(s) {
       statCorrSeason = s;
       renderStatCorrMatrix();
+      renderTeamStatSd();
     }
     function setStatCorrScope(sc) {
       statCorrScope = sc;
       renderStatCorrMatrix();
+      renderTeamStatSd();
     }
     function renderStatCorrMatrix() {
       const wrap = document.getElementById("stat-corr-wrap");
@@ -1996,6 +2012,70 @@
         return `<td class="py-1.5 px-2 text-center border-l border-[var(--border)]" style="${bg}" title="${c1} ↔ ${c2} | Corr r = ${sign}${rv.toFixed(2)} | Raw Cov = ${cv > 0 ? "+" : ""}${cv}">${sign}${rv.toFixed(2)}</td>`;
       }).join("")}
         </tr>`).join("")}</tbody>
+      </table>`;
+    }
+
+    let teamSdBasis = "act10";
+    function setTeamSdBasis(b) {
+      teamSdBasis = b;
+      renderTeamStatSd();
+    }
+    function renderTeamStatSd() {
+      const wrap = document.getElementById("team-sd-wrap");
+      const sub = document.getElementById("team-sd-sub");
+      ["act10", "ht"].forEach(k => {
+        const b = document.getElementById("tsd-" + k);
+        if (!b) return;
+        b.className = k === teamSdBasis
+          ? "px-2.5 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
+          : "px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      });
+      if (!wrap) return;
+      const pool = teamSdBasis === "ht" ? (DATA.teams_ht || []) : (DATA.teams_act10 || []);
+      if (!pool.length) return;
+      if (sub) {
+        sub.textContent = `FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by Top-10 FGA/FTA" : "Flat League SD"}); counting-stat weekly SDs = Top-10 × 3.5g × CV.`;
+      }
+      const rows = [...pool].sort((a, b) => (b.fga ?? 0) - (a.fga ?? 0));
+      wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
+        <thead class="sticky top-0 bg-[var(--background)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+          <tr>
+            <th class="py-1.5 px-2 text-left">#</th>
+            <th class="py-1.5 px-2 text-left">Team</th>
+            <th class="py-1.5 px-2 text-right">FGA/g</th>
+            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FG% SD</th>
+            <th class="py-1.5 px-2 text-right">FTA/g</th>
+            <th class="py-1.5 px-2 text-right text-[var(--primary)]">FT% SD</th>
+            <th class="py-1.5 px-2 text-right">PTS</th>
+            <th class="py-1.5 px-2 text-right">REB</th>
+            <th class="py-1.5 px-2 text-right">AST</th>
+            <th class="py-1.5 px-2 text-right">STL</th>
+            <th class="py-1.5 px-2 text-right">BLK</th>
+            <th class="py-1.5 px-2 text-right">3PM</th>
+            <th class="py-1.5 px-2 text-right">TO</th>
+          </tr>
+        </thead>
+        <tbody>${rows.map((t, i) => {
+          const isDDT = t.id === myTeamId;
+          const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * 100;
+          const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * 100;
+          const cSd = c => (getCatSd(c, t.stats[c], t, pool) * 3.5).toFixed(1);
+          return `<tr class="border-b border-[var(--border)] ${isDDT ? "ring-2 ring-inset ring-[var(--primary)] bg-[var(--background)] font-semibold" : ""}">
+            <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${i + 1}</td>
+            <td class="py-1.5 px-2 whitespace-nowrap font-sans">${escHtml(t.abbrev)} <span class="text-[10px] text-[var(--muted-foreground)]">${escHtml(t.name)}</span></td>
+            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fga ?? 0).toFixed(1)}</td>
+            <td class="py-1.5 px-2 text-right font-bold">±${fgSd.toFixed(2)}%</td>
+            <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${(t.fta ?? 0).toFixed(1)}</td>
+            <td class="py-1.5 px-2 text-right font-bold">±${ftSd.toFixed(2)}%</td>
+            <td class="py-1.5 px-2 text-right">${cSd("PTS")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("REB")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("AST")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("STL")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("BLK")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("3PM")}</td>
+            <td class="py-1.5 px-2 text-right">${cSd("TO")}</td>
+          </tr>`;
+        }).join("")}</tbody>
       </table>`;
     }
 
