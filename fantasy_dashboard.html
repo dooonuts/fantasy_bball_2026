@@ -808,6 +808,10 @@
             <button onclick="setTradeView('box')" id="trv-box" class="px-2.5 py-1 rounded font-medium">Distribution
               Change</button>
           </div>
+          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Automatically fill open roster spots from top healthy FAs and drop worst bench players on uneven trades">
+            <input id="tr-slot-adj" type="checkbox" checked onchange="renderTrade()" class="accent-[var(--primary)]" />
+            <span>Slot-Adjust Uneven</span>
+          </label>
           <button onclick="resetTrade()"
             class="px-2.5 py-1.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">Reset</button>
         </div>
@@ -5596,15 +5600,44 @@
             document.getElementById("tr-list-a").innerHTML = renderPicker(rosA, tradeSendA, tradeAddA, "a", tB.abbrev);
             document.getElementById("tr-list-b").innerHTML = renderPicker(rosB, tradeSendB, tradeAddB, "b", tA.abbrev);
 
+            const slotAdj = document.getElementById("tr-slot-adj")?.checked !== false;
+            const zVal = p => (isHT ? p.ht : p.act_z) ?? -99;
+            const deltaA = tradeSendB.size + tradeAddA.size - tradeSendA.size;
+            const deltaB = tradeSendA.size + tradeAddB.size - tradeSendB.size;
+            const usedFa = new Set([...tradeAddA, ...tradeAddB]);
+            const availFAs = DATA.players
+              .filter(p => p.tid === 0 && !usedFa.has(p.name) && p.inj !== "OUT" && (isHT ? p.ht_s : p.act_s))
+              .sort((a, b) => zVal(b) - zVal(a));
+            const takeFAs = count => {
+              const out = [];
+              for (const p of availFAs) {
+                if (out.length >= count) break;
+                if (!usedFa.has(p.name)) { usedFa.add(p.name); out.push(p); }
+              }
+              return out;
+            };
+            const pickDrops = (staying, count) => [...staying].sort((a, b) => zVal(a) - zVal(b)).slice(0, count);
+
+            const stayA = rosA.filter(p => !tradeSendA.has(p.name));
+            const stayB = rosB.filter(p => !tradeSendB.has(p.name));
+            const autoAddA = slotAdj && deltaA < 0 ? takeFAs(-deltaA) : [];
+            const autoAddB = slotAdj && deltaB < 0 ? takeFAs(-deltaB) : [];
+            const autoDropA = slotAdj && deltaA > 0 ? pickDrops(stayA, deltaA) : [];
+            const autoDropB = slotAdj && deltaB > 0 ? pickDrops(stayB, deltaB) : [];
+            const dropSetA = new Set(autoDropA.map(p => p.name));
+            const dropSetB = new Set(autoDropB.map(p => p.name));
+
             const newRosA = [
-              ...rosA.filter(p => !tradeSendA.has(p.name)),
+              ...stayA.filter(p => !dropSetA.has(p.name)),
               ...rosB.filter(p => tradeSendB.has(p.name)),
               ...[...tradeAddA].map(nm => DATA.players.find(p => p.name === nm)).filter(Boolean),
+              ...autoAddA,
             ];
             const newRosB = [
-              ...rosB.filter(p => !tradeSendB.has(p.name)),
+              ...stayB.filter(p => !dropSetB.has(p.name)),
               ...rosA.filter(p => tradeSendA.has(p.name)),
               ...[...tradeAddB].map(nm => DATA.players.find(p => p.name === nm)).filter(Boolean),
+              ...autoAddB,
             ];
 
             const befCompA = computeTop10Stats(rosA, basis);
@@ -5618,13 +5651,20 @@
             const aftA = aftLeague.find(t => t.id === idA), aftB = aftLeague.find(t => t.id === idB);
 
             const poSum = comp => comp.top.reduce((acc, p) => acc + (p.pot || 0), 0);
-            const sumCard = (bef, aft, befPO, aftPO, labelColor) => {
+            const fmtSlotNote = (adds, drops) => {
+              const parts = [];
+              if (adds.length) parts.push(`<span class="text-emerald-400">+Slot FA: ${adds.map(p => `${escHtml(p.name)} (${fmtZ(zVal(p))})`).join(", ")}</span>`);
+              if (drops.length) parts.push(`<span class="text-amber-400">Drop: ${drops.map(p => `${escHtml(p.name)} (${fmtZ(zVal(p))})`).join(", ")}</span>`);
+              return parts.length ? `<div class="text-[11px] font-mono mt-1">${parts.join(" · ")}</div>` : "";
+            };
+            const sumCard = (bef, aft, befPO, aftPO, labelColor, slotHtml) => {
               const apD = aft.ap_w - bef.ap_w, zD = aft.zsum - bef.zsum, poD = aftPO - befPO;
               const fmtAP = t => `${t.ap_w}-${t.ap_l}${t.ap_t ? `-${t.ap_t}` : ""}`;
               return `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
       <div>
         <div class="text-sm font-bold" style="color:${labelColor}">${bef.abbrev} — ${bef.name}</div>
         <div class="text-xs text-[var(--muted-foreground)] font-mono mt-0.5">All-Play: ${fmtAP(bef)} → <span class="font-bold text-[var(--foreground)]">${fmtAP(aft)}</span> (${apD >= 0 ? "+" : ""}${apD}) · PO W19–21: ${befPO}g → <span class="font-bold text-[var(--foreground)]">${aftPO}g</span> <span class="${poD > 0 ? "text-emerald-400" : (poD < 0 ? "text-red-400" : "")}">(${poD >= 0 ? "+" : ""}${poD})</span></div>
+        ${slotHtml}
       </div>
       <div class="text-right font-mono">
         <div class="text-xs text-[var(--muted-foreground)]">Top-10 Z-Sum</div>
@@ -5632,7 +5672,9 @@
       </div>
     </div>`;
             };
-            document.getElementById("tr-summary").innerHTML = sumCard(befA, aftA, poSum(befCompA), poSum(compA), "var(--chart-2)") + sumCard(befB, aftB, poSum(befCompB), poSum(compB), "var(--chart-4)");
+            document.getElementById("tr-summary").innerHTML =
+              sumCard(befA, aftA, poSum(befCompA), poSum(compA), "var(--chart-2)", fmtSlotNote(autoAddA, autoDropA)) +
+              sumCard(befB, aftB, poSum(befCompB), poSum(compB), "var(--chart-4)", fmtSlotNote(autoAddB, autoDropB));
 
             document.getElementById("tr-tbody").innerHTML = CATS.map(c => {
               const fmt = v => c.includes("%") ? v.toFixed(3).replace(/^0/, "") : v.toFixed(1);
