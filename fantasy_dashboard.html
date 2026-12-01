@@ -2697,16 +2697,16 @@
 
     function zBg(z) {
       if (z === null || z === undefined || Number.isNaN(z)) return "";
-      if (z >= 0.35) {
-        const a = Math.min(0.18, 0.04 + (z - 0.35) * 0.055).toFixed(3);
+      if (z >= 0.75) {
+        const a = Math.min(0.18, 0.05 + (z - 0.75) * 0.06).toFixed(3);
         return `background:rgba(34,197,94,${a});${z >= 1.5 ? "font-weight:600;" : ""}`;
       }
-      if (z <= -1.2) {
-        const a = Math.min(0.17, 0.06 + (-z - 1.2) * 0.045).toFixed(3);
+      if (z <= -1.4) {
+        const a = Math.min(0.16, 0.06 + (-z - 1.4) * 0.045).toFixed(3);
         return `background:rgba(239,68,68,${a});`;
       }
-      if (z <= -0.35) {
-        const a = Math.min(0.11, 0.04 + (-z - 0.35) * 0.05).toFixed(3);
+      if (z <= -0.75) {
+        const a = Math.min(0.10, 0.04 + (-z - 0.75) * 0.05).toFixed(3);
         return `background:rgba(245,158,11,${a});`;
       }
       return "";
@@ -2856,10 +2856,13 @@
       }
 
       const thCat = c => thSort("stat_" + c, c, "right", playerPuntSet.has(c) ? 'title="Punted category (excluded from Punt Z)"' : "", playerPuntSet.has(c));
+      const showHtRk = !playerCompact || isHT;
+      const showActRk = !playerCompact || !isHT;
+      const showUsgCols = !isHT && !playerCompact;
       thead.innerHTML = `<tr class="text-[11px]">
     <th class="py-2 px-1.5 text-left">#</th>
-    ${thSort("rk", "HT#", "left", 'title="#302* = Hashtag-calibrated projection (ranked >300 on Hashtag)"')}
-    ${thSort("act_rk", "Act#", "left", 'title="2026–27 Actual Z-Score Rank"')}
+    ${showHtRk ? thSort("rk", "HT#", "left", 'title="#302* = Hashtag-calibrated projection (ranked >300 on Hashtag)"') : ""}
+    ${showActRk ? thSort("act_rk", "Act#", "left", 'title="2026–27 Actual Z-Score Rank"') : ""}
     <th class="py-2 px-2 text-left">Player</th>
     <th class="py-2 px-2 text-center">Team</th>
     ${isHT ? "" : thSort("stat_gp", "GP")}
@@ -2869,7 +2872,7 @@
     ${thCat("REB")}${thCat("AST")}
     ${thCat("STL")}${thCat("BLK")}
     ${thCat("TO")}
-    ${isHT ? "" : thSort(usgColKey, "USG/36") + thSort(usgDKey, usgDLbl, "right", 'title="Usage/36 change vs Season (or vs 25–26 during first 30 days)"')}
+    ${showUsgCols ? thSort(usgColKey, "USG/36") + thSort(usgDKey, usgDLbl, "right", 'title="Usage/36 change vs Season (or vs 25–26 during first 30 days)"') : ""}
     ${thSort(zSortKey, zLabel, "right")}
   </tr>`;
 
@@ -2879,7 +2882,8 @@
         const injBadge = p.inj && p.inj !== "ACTIVE" ? `<span class="ml-1 px-1 py-0.5 text-[10px] rounded bg-red-500/20 text-red-400">${p.inj === "DAY_TO_DAY" ? "DTD" : p.inj}</span>` : "";
         if (!arr) {
           const lbl = isL7 ? "L7" : (isL15 ? "L15" : (isL30 ? "L30" : (isHT ? "Hashtag" : "actual")));
-          return `<tr class="border-b border-[var(--border)] opacity-50"><td class="py-1.5 px-1.5 font-mono font-semibold">${idx + 1}</td><td class="py-1.5 px-1.5 font-mono">#${p.rk}${p.ht_est ? "*" : ""}</td><td class="py-1.5 px-1.5 font-mono">${p.act_rk ? `#${p.act_rk}` : "—"}</td><td class="py-1.5 px-2">${pBtn(p.name)}${injBadge}</td><td class="py-1.5 px-2 text-center font-mono">${p.team}</td><td colspan="${isHT ? 12 : 15}" class="py-1.5 px-2 text-center text-[var(--muted-foreground)]">No ${lbl} games</td></tr>`;
+          const emptySpan = 10 + (isHT ? 0 : 1) + (showUsgCols ? 2 : 0);
+          return `<tr class="border-b border-[var(--border)] opacity-50"><td class="py-1.5 px-1.5 font-mono font-semibold">${idx + 1}</td>${showHtRk ? `<td class="py-1.5 px-1.5 font-mono">#${p.rk}${p.ht_est ? "*" : ""}</td>` : ""}${showActRk ? `<td class="py-1.5 px-1.5 font-mono">${p.act_rk ? `#${p.act_rk}` : "—"}</td>` : ""}<td class="py-1.5 px-2">${pBtn(p.name)}${injBadge}</td><td class="py-1.5 px-2 text-center font-mono">${p.team}</td><td colspan="${emptySpan}" class="py-1.5 px-2 text-center text-[var(--muted-foreground)]">No ${lbl} games</td></tr>`;
         }
         const gpCell = isHT ? "" : `<td class="py-1.5 px-2 text-right font-mono">${arr[0]}</td>`;
         const vals = isHT ? arr : arr.slice(1);
@@ -2902,14 +2906,14 @@
           cell(to, 9, to.toFixed(1), "TO", true),
         ].join("");
         const usgVal = p[usgColKey];
-        const usgCells = isHT ? "" : `<td class="py-1.5 px-2 text-right font-mono border-l border-[var(--border)] text-[var(--muted-foreground)]">${usgVal !== null && usgVal !== undefined ? usgVal.toFixed(1) : "—"}</td><td class="py-1.5 px-2 text-right font-mono">${fmtDelta(p[usgDKey], 1)}</td>`;
+        const usgCells = !showUsgCols ? "" : `<td class="py-1.5 px-2 text-right font-mono border-l border-[var(--border)] text-[var(--muted-foreground)]">${usgVal !== null && usgVal !== undefined ? usgVal.toFixed(1) : "—"}</td><td class="py-1.5 px-2 text-right font-mono">${fmtDelta(p[usgDKey], 1)}</td>`;
         const zVal = hasPunts
           ? calcPlayerPuntZ(p, activeBasis)
           : (isHT ? applyGPWeight(getPlayerHT(p), p, true) : p[BASIS_TO_ZKEY[activeBasis]]);
         return `<tr class="border-b border-[var(--border)] ${isDDT ? "bg-[var(--background)] font-medium" : ""}">
       <td class="py-1.5 px-1.5 font-mono font-semibold">${idx + 1}</td>
-      <td class="py-1.5 px-1.5 font-mono text-[var(--muted-foreground)]" title="${p.ht_est ? "Estimated Hashtag-calibrated projection" : "Hashtag Top 300"}">#${p.rk}${p.ht_est ? "*" : ""}</td>
-      <td class="py-1.5 px-1.5 font-mono text-[var(--muted-foreground)]" title="2026–27 Actual Z Rank">${p.act_rk ? `#${p.act_rk}` : "—"}</td>
+      ${showHtRk ? `<td class="py-1.5 px-1.5 font-mono text-[var(--muted-foreground)]" title="${p.ht_est ? "Estimated Hashtag-calibrated projection" : "Hashtag Top 300"}">#${p.rk}${p.ht_est ? "*" : ""}</td>` : ""}
+      ${showActRk ? `<td class="py-1.5 px-1.5 font-mono text-[var(--muted-foreground)]" title="2026–27 Actual Z Rank">${p.act_rk ? `#${p.act_rk}` : "—"}</td>` : ""}
       <td class="py-1.5 px-2 whitespace-nowrap">${pBtn(p.name)} <span class="text-[10px] text-[var(--muted-foreground)]">(${p.nba})</span>${injBadge}</td>
       <td class="py-1.5 px-2 text-center font-mono ${isDDT ? "text-[var(--primary)] font-bold" : "text-[var(--muted-foreground)]"}">${p.team}</td>
       ${gpCell}
