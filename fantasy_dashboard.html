@@ -213,29 +213,28 @@
           <tbody id="teams-tbody"></tbody>
         </table>
       </div>
-    </div>
 
-
-    <div id="teams-box-panel" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-semibold">League Category Distributions (Box &amp; Whisker across 20 Teams)</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Min / Q1 / Median / Q3 / Max per category — further right =
-            stronger (TO reversed). Click teams below (or dots on the chart) to compare multiple teams at once.</p>
+      <div id="teams-box-panel" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">League Category Distributions (Box &amp; Whisker across 20 Teams)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Min / Q1 / Median / Q3 / Max per category — further right =
+              stronger (TO reversed). Click teams below (or dots on the chart) to compare multiple teams at once.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="box-show-sd" type="checkbox" onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
+              <span>Overlay PDF</span>
+            </label>
+            <button type="button" onclick="clearBoxCompare()"
+              class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
+              (DDT only)</button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-            <input id="box-show-sd" type="checkbox" onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
-            <span>Overlay PDF</span>
-          </label>
-          <button type="button" onclick="clearBoxCompare()"
-            class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
-            (DDT only)</button>
-        </div>
+        <div id="box-compare-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        <canvas id="box-canvas" class="w-full cursor-pointer" style="height:640px"></canvas>
+        <div id="box-tip" class="text-xs min-h-[20px] text-[var(--muted-foreground)] font-mono"></div>
       </div>
-      <div id="box-compare-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
-      <canvas id="box-canvas" class="w-full cursor-pointer" style="height:640px"></canvas>
-      <div id="box-tip" class="text-xs min-h-[20px] text-[var(--muted-foreground)] font-mono"></div>
     </div>
     <!-- TAB 2: PLAYOFFS -->
     <div id="view-playoffs" class="hidden space-y-4">
