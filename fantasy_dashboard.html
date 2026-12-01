@@ -948,11 +948,17 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-semibold">9-CAT Category Correlation &amp; Covariance Matrix</h3>
-              <p id="stat-corr-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Standardized covariance (Pearson r from −1.00 to +1.00) across schedule-normalized team-weeks. Hover any cell for raw covariance. (TO = raw turnovers committed.)</p>
+              <p id="stat-corr-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Standardized covariance (Pearson r from −1.00 to +1.00) across individual rotation players (≥15 MPG). Hover any cell for raw covariance. (TO = raw turnovers committed.)</p>
             </div>
-            <div class="flex items-center gap-1 text-xs">
-              <button onclick="setStatCorrSeason('27')" id="corr-s-27" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2026–27</button>
-              <button onclick="setStatCorrSeason('26')" id="corr-s-26" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2025–26</button>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <div class="flex items-center gap-1">
+                <button onclick="setStatCorrScope('player')" id="corr-sc-player" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Players</button>
+                <button onclick="setStatCorrScope('team')" id="corr-sc-team" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Team-Weeks</button>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="setStatCorrSeason('27')" id="corr-s-27" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2026–27</button>
+                <button onclick="setStatCorrSeason('26')" id="corr-s-26" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">2025–26</button>
+              </div>
             </div>
           </div>
           <div id="stat-corr-wrap" class="overflow-x-auto"></div>
@@ -1865,14 +1871,25 @@
   </table>`;
     }
 
-    let statCorrSeason = "27";
+    let statCorrSeason = "27", statCorrScope = "player";
     function setStatCorrSeason(s) {
       statCorrSeason = s;
+      renderStatCorrMatrix();
+    }
+    function setStatCorrScope(sc) {
+      statCorrScope = sc;
       renderStatCorrMatrix();
     }
     function renderStatCorrMatrix() {
       const wrap = document.getElementById("stat-corr-wrap");
       const sub = document.getElementById("stat-corr-sub");
+      ["player", "team"].forEach(k => {
+        const b = document.getElementById("corr-sc-" + k);
+        if (!b) return;
+        b.className = k === statCorrScope
+          ? "px-2.5 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
+          : "px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      });
       ["27", "26"].forEach(k => {
         const b = document.getElementById("corr-s-" + k);
         if (!b) return;
@@ -1881,12 +1898,16 @@
           : "px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
       });
       if (!wrap) return;
-      const obj = statCorrSeason === "26" ? DATA.cat_corr_26 : DATA.cat_corr_27;
+      const obj = statCorrScope === "team"
+        ? (statCorrSeason === "26" ? DATA.team_corr_26 : DATA.team_corr_27)
+        : (statCorrSeason === "26" ? DATA.cat_corr_26 : DATA.cat_corr_27);
+      const scopeDesc = statCorrScope === "team" ? "schedule-normalized team-weeks" : "individual rotation players (≥15 MPG)";
+      const sznDesc = statCorrSeason === "26" ? "2025–26" : "2026–27";
       if (!obj || !obj.corr) {
-        wrap.innerHTML = `<div class="py-4 text-center text-xs text-[var(--muted-foreground)]">No team-week covariance data available for ${statCorrSeason === "26" ? "2025–26" : "2026–27"}.</div>`;
+        wrap.innerHTML = `<div class="py-4 text-center text-xs text-[var(--muted-foreground)]">No ${scopeDesc} covariance data available for ${sznDesc}.</div>`;
         return;
       }
-      if (sub) sub.textContent = `Standardized covariance (Pearson r from −1.00 to +1.00) across ${obj.n} schedule-normalized team-weeks (${statCorrSeason === "26" ? "2025–26" : "2026–27"}). Hover any cell for raw covariance. (TO = raw turnovers committed.)`;
+      if (sub) sub.textContent = `Standardized covariance (Pearson r from −1.00 to +1.00) across ${obj.n} ${scopeDesc} (${sznDesc}). Hover any cell for raw covariance. (TO = raw turnovers committed.)`;
       wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
         <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
           <th class="py-1.5 px-2 text-left">Cat</th>

@@ -963,7 +963,40 @@ def build_and_inject():
             past_team_weeks.append((mp_i, mm["away_id"], mm["away_live"]))
     stat_consistency = compute_stat_consistency(past_team_weeks)
 
-    def compute_cat_corr(week_team_rows):
+    def compute_player_cat_corr(player_stat_dicts):
+        n = len(player_stat_dicts)
+        if n < 10:
+            return None
+        means_c = {c: sum(r[c] for r in player_stat_dicts) / n for c in CATS}
+        stds_c = {c: math.sqrt(sum((r[c] - means_c[c]) ** 2 for r in player_stat_dicts) / n) for c in CATS}
+        corr_m, cov_m = [], []
+        for c1 in CATS:
+            cr, cvr = [], []
+            for c2 in CATS:
+                cov_v = sum((r[c1] - means_c[c1]) * (r[c2] - means_c[c2]) for r in player_stat_dicts) / n
+                denom = stds_c[c1] * stds_c[c2]
+                r_v = (cov_v / denom) if denom > 0 else 0.0
+                cr.append(round(r_v, 2))
+                cvr.append(round(cov_v, 4 if ("%" in c1 and "%" in c2) else (3 if ("%" in c1 or "%" in c2) else 2)))
+            corr_m.append(cr)
+            cov_m.append(cvr)
+        return {"n": n, "corr": corr_m, "cov": cov_m}
+
+    p_rows_27 = []
+    for p in players_out:
+        s = p.get("act_s")
+        if s and s[0] >= 5 and s[1] >= 15.0:
+            # act_s: [gp, mpg, fg%, ft%, 3pm, pts, reb, ast, stl, blk, to]
+            p_rows_27.append({"PTS": s[5], "REB": s[6], "AST": s[7], "STL": s[8], "BLK": s[9], "3PM": s[4], "FG%": s[2], "FT%": s[3], "TO": s[10]})
+    p_rows_26 = []
+    for nm_k, pr26 in act26_by_name.items():
+        if nm_k in prev_by_name and (pr26.get("MIN") or 0) >= 15.0:
+            p_rows_26.append({c: float(pr26.get(c, 0.0) or 0.0) for c in CATS})
+
+    cat_corr_27 = compute_player_cat_corr(p_rows_27)
+    cat_corr_26 = compute_player_cat_corr(p_rows_26)
+
+    def compute_team_cat_corr(week_team_rows):
         if len(week_team_rows) < 5:
             return None
         by_wk = defaultdict(list)
@@ -976,24 +1009,10 @@ def build_and_inject():
             fac = (wk_pts[mp_i] / med_pts) or 1.0
             for _, tw in arr:
                 rows_n.append({c: (float(tw.get(c, 0.0) or 0.0) if "%" in c else float(tw.get(c, 0.0) or 0.0) / fac) for c in CATS})
-        n = len(rows_n)
-        means_c = {c: sum(r[c] for r in rows_n) / n for c in CATS}
-        stds_c = {c: math.sqrt(sum((r[c] - means_c[c]) ** 2 for r in rows_n) / n) for c in CATS}
-        corr_m, cov_m = [], []
-        for c1 in CATS:
-            cr, cvr = [], []
-            for c2 in CATS:
-                cov_v = sum((r[c1] - means_c[c1]) * (r[c2] - means_c[c2]) for r in rows_n) / n
-                denom = stds_c[c1] * stds_c[c2]
-                r_v = (cov_v / denom) if denom > 0 else 0.0
-                cr.append(round(r_v, 2))
-                cvr.append(round(cov_v, 4 if ("%" in c1 and "%" in c2) else (3 if ("%" in c1 or "%" in c2) else 1)))
-            corr_m.append(cr)
-            cov_m.append(cvr)
-        return {"n": n, "corr": corr_m, "cov": cov_m}
+        return compute_player_cat_corr(rows_n)
 
-    cat_corr_27 = compute_cat_corr(past_team_weeks)
-    cat_corr_26 = None
+    team_corr_27 = compute_team_cat_corr(past_team_weeks)
+    team_corr_26 = None
 
     stat_consistency_2026 = []
     hist_2026_path = os.path.join(ROOT, "espn_2026_history.json")
@@ -1012,10 +1031,10 @@ def build_and_inject():
                     if tid_i and (sd.get("cumulativeScore") or {}).get("scoreByStat"):
                         tw26.append((mp_i, int(tid_i), extract_cumulative(sd)))
             stat_consistency_2026 = compute_stat_consistency(tw26)
-            cat_corr_26 = compute_cat_corr(tw26)
+            team_corr_26 = compute_team_cat_corr(tw26)
         except Exception:
             stat_consistency_2026 = []
-            cat_corr_26 = None
+            team_corr_26 = None
 
     # 20-Team VORP & Availability-Adjusted Value
     healthy_fas = [p for p in players_out if p.get("tid", 0) == 0 and (not p.get("inj") or p["inj"] == "ACTIVE")]
@@ -1160,6 +1179,8 @@ def build_and_inject():
         "stat_consistency_2026": stat_consistency_2026,
         "cat_corr_27": cat_corr_27,
         "cat_corr_26": cat_corr_26,
+        "team_corr_27": team_corr_27,
+        "team_corr_26": team_corr_26,
         "nba_defense": nba_defense,
         "playoff_sched_health": playoff_sched_health,
         "sos_standings": sos_standings,
