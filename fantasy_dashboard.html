@@ -1374,6 +1374,9 @@
       teamTopN = Math.max(8, Math.min(13, teamTopN + delta));
       const el = document.getElementById("topn-val");
       if (el) el.textContent = String(teamTopN);
+      const bHt = document.getElementById("btn-ht"), bAct = document.getElementById("btn-act10");
+      if (bHt) bHt.textContent = `Hashtag Top-${teamTopN} (Incl. IR)`;
+      if (bAct) bAct.textContent = `2026-27 Actual Top-${teamTopN} (Incl. IR)`;
       renderTeams();
       if (teamView === "box") drawBoxPlot();
     }
