@@ -97,7 +97,7 @@ def build_team_actuals(league, act_records, incl_ir, CATS):
         rows.append({
             "id": tid, "abbrev": t.get("abbrev", str(tid)), "name": t["name"],
             "rec": rec_s, "stats": st, "zsum": round(sum(r["z_act"] for r in top), 2),
-            "fga": round(fga, 1), "fta": round(fta, 1),
+            "fga": round(fga, 1), "fta": round(fta, 1), "n": len(top),
             "ranks": {},
         })
 

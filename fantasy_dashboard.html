@@ -1455,7 +1455,8 @@
         const isDDT = t.id === myTeamId, pct = (t.ap_pct * 100).toFixed(1), isExp = expandedTeams.has(t.id);
         const catCells = CATS.map(c => {
           const r = t.ranks[c];
-          const raw = (teamPerPlayer && !c.includes("%")) ? t.stats[c] / nPlayers : t.stats[c];
+          const divN = teamMode === "actual" ? (t.n || 10) : nPlayers;
+          const raw = (teamPerPlayer && !c.includes("%")) ? t.stats[c] / divN : t.stats[c];
           const val = c.includes("%") ? raw.toFixed(3).replace(/^0/, "") : raw.toFixed(1);
           return `<td class="py-2 px-1.5 text-center border-l border-[var(--border)]" style="${rankBg(r)}"><div class="font-semibold">${r}</div><div class="text-[11px] opacity-75">${val}</div></td>`;
         }).join("");
@@ -4707,7 +4708,10 @@
             const rowH = (h - pad.t - pad.b) / BOX_CATS.length;
             boxHits = [];
 
-            const boxVal = (cat, t) => (teamPerPlayer && cat !== "FG%" && cat !== "FT%") ? t.stats[cat] / nPlayers : t.stats[cat];
+            const boxVal = (cat, t) => {
+              const divN = teamMode === "actual" ? (t.n || 10) : nPlayers;
+              return (teamPerPlayer && cat !== "FG%" && cat !== "FT%") ? t.stats[cat] / divN : t.stats[cat];
+            };
             BOX_CATS.forEach((cat, rIdx) => {
               const cy = pad.t + (rIdx + 0.62) * rowH;
               const rev = cat === "TO";
