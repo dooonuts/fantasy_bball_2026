@@ -543,6 +543,7 @@
               <option value="pot">Playoff Games (W19–W21)</option>
               <option value="ht_gp">ROS GP (Hashtag Proj)</option>
               <option value="usg">Season USG/36</option>
+              <option value="off_load">Off Load (Poss/gm + AST)</option>
             </select>
           </div>
 
@@ -2652,6 +2653,19 @@
       refreshPlayersView();
     }
 
+    function calcOffLoad(p, basis = "act") {
+      if (basis === "ht") {
+        const hs = getPlayerHTStats(p), hv = p.ht_vol;
+        if (!hs || !hv) return null;
+        return hv[0] + 0.44 * hv[1] + hs[9] + hs[6];
+      }
+      const sk = basis === "l7" ? "l7_s" : (basis === "l15" ? "l15_s" : (basis === "l30" ? "l30_s" : "act_s"));
+      const uk = basis === "l7" ? "usg_l7" : (basis === "l15" ? "usg_l15" : (basis === "l30" ? "usg_l30" : "usg"));
+      const arr = p[sk], u = p[uk];
+      if (!arr || u === null || u === undefined) return null;
+      return (arr[1] * u) / 36.0 + arr[7];
+    }
+
     function setScatterTrendWin(tw) {
       const sel = document.getElementById("trend-win");
       if (sel) sel.value = tw;
@@ -2687,6 +2701,7 @@
       const activeBasis = getActiveBasis();
       const STAT_OFFSET = { stat_min: 0, "stat_FG%": 1, "stat_FT%": 2, stat_3PM: 3, stat_PTS: 4, stat_REB: 5, stat_AST: 6, stat_STL: 7, stat_BLK: 8, stat_TO: 9 };
       const valOf = (p, k) => {
+        if (k === "off_load") return calcOffLoad(p, getActiveBasis());
         if (k === "punt_z") return calcPlayerPuntZ(p, activeBasis);
         if (k === "ht") return applyGPWeight(getPlayerHT(p), p, true);
         if (k === "p3") return getPlayerP3(p);
@@ -2830,6 +2845,7 @@
       ${thSort("z_yoy", "YoY Δ")}
       ${thSort(zKey, `${twLbl} Z`)}
       ${playerCompact ? "" : thSort("usg", "USG/36")}
+      ${playerCompact ? "" : thSort("off_load", "Off Load", "right", 'title="Offensive Load per game = (MIN × USG/36)/36 + AST"')}
       ${thSort(uKey, tk.uLabel, "right", uTitle)}
       ${playerCompact ? "" : thSort(mKey, `${twLbl} MIN Δ`)}
       ${playerCompact ? "" : '<th class="py-2 px-1 text-right">TS%</th>'}
@@ -2860,6 +2876,7 @@
         <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]">${fmtDelta(p.z_yoy, 2)}</td>
         <td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]" style="${zBg(p[zKey] !== null ? p[zKey] / 3.0 : null)}">${fmtZ(p[zKey])}</td>
         ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono border-l border-[var(--border)]">${p.usg ? p.usg.toFixed(1) : "—"}</td>`}
+        ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono text-[var(--muted-foreground)]">${(() => { const lv = calcOffLoad(p, "act"); return lv !== null ? lv.toFixed(1) : "—"; })()}</td>`}
         <td class="py-1.5 px-1 text-right font-mono">${fmtDelta(p[uKey], 1)}</td>
         ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono">${fmtDelta(p[mKey], 1)}</td>`}
         ${playerCompact ? "" : `<td class="py-1.5 px-1 text-right font-mono text-[var(--muted-foreground)]">${p.ts ? (p.ts * 100).toFixed(1) + "%" : "—"}</td>`}
@@ -2911,7 +2928,7 @@
     ${thCat("REB")}${thCat("AST")}
     ${thCat("STL")}${thCat("BLK")}
     ${thCat("TO")}
-    ${showUsgCols ? thSort(usgColKey, "USG/36") + thSort(usgDKey, usgDLbl, "right", 'title="Usage/36 change vs Season (or vs 25–26 during first 30 days)"') : ""}
+    ${showUsgCols ? thSort(usgColKey, "USG/36") + thSort("off_load", "Load", "right", 'title="Offensive Load per game = (MIN × USG/36)/36 + AST"') + thSort(usgDKey, usgDLbl, "right", 'title="Usage/36 change vs Season (or vs 25–26 during first 30 days)"') : ""}
     ${thSort(zSortKey, zLabel, "right")}
   </tr>`;
 
@@ -2921,7 +2938,7 @@
               const injBadge = p.inj && p.inj !== "ACTIVE" ? `<span class="ml-1 px-1 py-0.5 text-[10px] rounded bg-red-500/20 text-red-400">${p.inj === "DAY_TO_DAY" ? "DTD" : p.inj}</span>` : "";
               if (!arr) {
                 const lbl = isL7 ? "L7" : (isL15 ? "L15" : (isL30 ? "L30" : (isHT ? "Hashtag" : "actual")));
-                const emptySpan = 10 + (isHT ? 0 : 1) + (showUsgCols ? 2 : 0);
+                const emptySpan = 10 + (isHT ? 0 : 1) + (showUsgCols ? 3 : 0);
                 return `<tr class="border-b border-[var(--border)] opacity-50"><td class="py-1.5 px-1.5 font-mono font-semibold">${idx + 1}</td>${showHtRk ? `<td class="py-1.5 px-1.5 font-mono">#${p.rk}${p.ht_est ? "*" : ""}</td>` : ""}${showActRk ? `<td class="py-1.5 px-1.5 font-mono">${p.act_rk ? `#${p.act_rk}` : "—"}</td>` : ""}<td class="py-1.5 px-2">${pBtn(p.name)}${injBadge}</td><td class="py-1.5 px-2 text-center font-mono">${p.team}</td><td colspan="${emptySpan}" class="py-1.5 px-2 text-center text-[var(--muted-foreground)]">No ${lbl} games</td></tr>`;
               }
               const gpCell = isHT ? "" : `<td class="py-1.5 px-2 text-right font-mono">${arr[0]}</td>`;
@@ -2945,7 +2962,9 @@
                 cell(to, 9, to.toFixed(1), "TO", true),
               ].join("");
               const usgVal = p[usgColKey];
-              const usgCells = !showUsgCols ? "" : `<td class="py-1.5 px-2 text-right font-mono border-l border-[var(--border)] text-[var(--muted-foreground)]">${usgVal !== null && usgVal !== undefined ? usgVal.toFixed(1) : "—"}</td><td class="py-1.5 px-2 text-right font-mono">${fmtDelta(p[usgDKey], 1)}</td>`;
+              const loadWin = isL7 ? "l7" : (isL15 ? "l15" : (isL30 ? "l30" : "act"));
+              const loadVal = showUsgCols ? calcOffLoad(p, loadWin) : null;
+              const usgCells = !showUsgCols ? "" : `<td class="py-1.5 px-2 text-right font-mono border-l border-[var(--border)] text-[var(--muted-foreground)]">${usgVal !== null && usgVal !== undefined ? usgVal.toFixed(1) : "—"}</td><td class="py-1.5 px-2 text-right font-mono text-[var(--muted-foreground)]">${loadVal !== null ? loadVal.toFixed(1) : "—"}</td><td class="py-1.5 px-2 text-right font-mono">${fmtDelta(p[usgDKey], 1)}</td>`;
               const zVal = hasPunts
                 ? calcPlayerPuntZ(p, activeBasis)
                 : (isHT ? applyGPWeight(getPlayerHT(p), p, true) : p[BASIS_TO_ZKEY[activeBasis]]);
@@ -6025,6 +6044,7 @@
       <td class="py-1.5 px-1.5 font-mono whitespace-nowrap font-semibold ${resCls}">${escHtml(g.res)}</td>
       <td class="py-1.5 px-1.5 text-right font-mono text-[var(--foreground)]">${Math.round(g.min)}</td>
       <td class="py-1.5 px-1.5 text-right font-mono text-[var(--foreground)]">${g.usg !== null ? g.usg.toFixed(1) : "—"}</td>
+      <td class="py-1.5 px-1.5 text-right font-mono text-[var(--muted-foreground)]" title="Offensive Load = FGA + 0.44×FTA + TO + AST">${(g.fga + 0.44 * g.fta + g.to + g.ast).toFixed(1)}</td>
       ${fgCell}
       ${ftCell}
       ${cell(`${g.tpm}-${g.tpa}`, "3PM")}
@@ -6069,6 +6089,7 @@
           <th class="py-2 px-1.5 text-left">Res</th>
           <th class="py-2 px-1.5 text-right">MIN</th>
           <th class="py-2 px-1.5 text-right">USG/36</th>
+          <th class="py-2 px-1.5 text-right" title="Offensive Load = FGA + 0.44×FTA + TO + AST">Load</th>
           <th class="py-2 px-1.5 text-right">FG</th>
           <th class="py-2 px-1.5 text-right">FT</th>
           <th class="py-2 px-1.5 text-right">3PT</th>
@@ -6087,6 +6108,7 @@
           <td class="py-2 px-2 font-mono" colspan="3">Avg (${n} GP)</td>
           <td class="py-2 px-1.5 text-right font-mono">${f1(totMin)}</td>
           <td class="py-2 px-1.5 text-right font-mono">${avgUsg !== null ? avgUsg.toFixed(1) : "—"}</td>
+          <td class="py-2 px-1.5 text-right font-mono">${n ? ((totFga + 0.44 * totFta + totTo + sum("ast")) / n).toFixed(1) : "—"}</td>
           <td class="py-2 px-1.5 text-right font-mono border-l border-[var(--border)] whitespace-nowrap"><div>${f1(totFgm)}-${f1(totFga)}</div><div class="text-[10px] opacity-80 font-normal">${fmtPct(totFgm, totFga)}</div></td>
           <td class="py-2 px-1.5 text-right font-mono border-l border-[var(--border)] whitespace-nowrap"><div>${f1(totFtm)}-${f1(totFta)}</div><div class="text-[10px] opacity-80 font-normal">${fmtPct(totFtm, totFta)}</div></td>
           <td class="py-2 px-1.5 text-right font-mono border-l border-[var(--border)] whitespace-nowrap">${f1(totTpm)}-${f1(totTpa)}</td>
@@ -6362,10 +6384,13 @@
             const htBase = statBaselines("ht_s", 0), actBase = statBaselines("act_s", 1), l7Base = statBaselines("l7_s", 1), l15Base = statBaselines("l15_s", 1), l30Base = statBaselines("l30_s", 1);
             const volSub = txt => `<div class="text-[10px] opacity-80 font-normal">${txt}</div>`;
             const statRow = (label, arr, isHT, base, zTot, usgVal = null, vol = null) => {
-              if (!arr) return `<tr class="border-b border-[var(--border)] opacity-50"><td class="py-2 px-2 font-semibold">${label}</td><td colspan="14" class="py-2 px-2 text-center text-[var(--muted-foreground)]">No data</td></tr>`;
+              if (!arr) return `<tr class="border-b border-[var(--border)] opacity-50"><td class="py-2 px-2 font-semibold">${label}</td><td colspan="15" class="py-2 px-2 text-center text-[var(--muted-foreground)]">No data</td></tr>`;
               const gp = isHT ? (p.ht_gp ?? "—") : arr[0];
               const vals = isHT ? arr : arr.slice(1);
               const [mpg, fg, ft, tpm, pts, reb, ast, stl, blk, to] = vals;
+              const offLoad = isHT
+                ? (vol ? (vol[0] + 0.44 * vol[1] + to + ast) : null)
+                : (usgVal !== null && usgVal !== undefined ? ((mpg * usgVal) / 36.0 + ast) : null);
               const c = (v, idx, txt, rev = false) => {
                 const z = ((v - base[idx].m) / base[idx].sd) * (rev ? -1 : 1);
                 return `<td class="py-2 px-1.5 text-right font-mono border-l border-[var(--border)]" style="${zBg(z)}">${txt}</td>`;
@@ -6378,6 +6403,7 @@
       <td class="py-2 px-1.5 text-right font-mono">${gp}</td>
       <td class="py-2 px-1.5 text-right font-mono">${mpg.toFixed(1)}</td>
       <td class="py-2 px-1.5 text-right font-mono text-[var(--muted-foreground)]">${usgVal !== null && usgVal !== undefined ? usgVal.toFixed(1) : "—"}</td>
+      <td class="py-2 px-1.5 text-right font-mono text-[var(--muted-foreground)]" title="Offensive Load = (MIN × USG/36)/36 + AST">${offLoad !== null ? offLoad.toFixed(1) : "—"}</td>
       ${c(fg, 1, fgHtml)}
       ${c(ft, 2, ftHtml)}
       ${c(tpm, 3, tpmHtml)}
@@ -6420,14 +6446,14 @@
       ${kpi("Hashtag Z", fmtZ(p.ht), !p.ht_est ? `HT Overall #${p.rk}${p.ht_adj !== undefined && p.ht_adj !== p.ht ? ` · Adj ${fmtZ(p.ht_adj)}` : ""}` : `HT Overall #${p.rk}* (Est)`)}
       ${kpi("DDT Punt-3 Z", fmtZ(p.p3), "Punt REB/BLK/FG%")}
       ${kpi("Last 7 Days Z", fmtZ(p.l7_z), p.perf_d !== null ? `vs Szn: ${p.perf_d >= 0 ? "+" : ""}${p.perf_d}` : "")}
-      ${kpi("USG / 36", p.usg ? p.usg.toFixed(1) : "—", usgSub)}
+      ${kpi("USG / 36", p.usg ? p.usg.toFixed(1) : "—", (() => { const ld = calcOffLoad(p, "act"); const ps = (p.act_s && p.usg) ? ((p.act_s[1] * p.usg) / 36.0).toFixed(1) : null; return (ps && ld !== null ? `Poss ${ps}/g · Load ${ld.toFixed(1)}` : "") + (usgSub ? (ps ? " · " + usgSub : usgSub) : ""); })())}
       ${kpi("TS%", p.ts ? (p.ts * 100).toFixed(1) + "%" : "—", p.ts_d !== null ? `vs 25–26: ${p.ts_d >= 0 ? "+" : ""}${p.ts_d}%` : (p.min_d !== null ? `MIN Δ: ${p.min_d >= 0 ? "+" : ""}${p.min_d}` : ""))}
     </div>
 
     <div class="overflow-x-auto">
       <table class="w-full text-xs border-collapse">
         <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
-          <th class="py-2 px-2 text-left">Split</th><th class="py-2 px-1.5 text-right">GP</th><th class="py-2 px-1.5 text-right">MIN</th><th class="py-2 px-1.5 text-right">USG/36</th>
+          <th class="py-2 px-2 text-left">Split</th><th class="py-2 px-1.5 text-right">GP</th><th class="py-2 px-1.5 text-right">MIN</th><th class="py-2 px-1.5 text-right">USG/36</th><th class="py-2 px-1.5 text-right" title="Offensive Load = (MIN × USG/36)/36 + AST">Load</th>
           <th class="py-2 px-1.5 text-right">FG%</th><th class="py-2 px-1.5 text-right">FT%</th>
           <th class="py-2 px-1.5 text-right">3PM</th><th class="py-2 px-1.5 text-right">PTS</th>
           <th class="py-2 px-1.5 text-right">REB</th><th class="py-2 px-1.5 text-right">AST</th>
