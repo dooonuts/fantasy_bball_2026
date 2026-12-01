@@ -225,7 +225,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-            <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
+            <input id="box-show-sd" type="checkbox" onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
             <span>Overlay PDF</span>
           </label>
           <button type="button" onclick="clearBoxCompare()"
@@ -1040,11 +1040,13 @@
                 <button onclick="changeTeamSdTopN(1)" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] font-mono font-bold">+</button>
               </div>
               <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5">
-                <button onclick="setTeamSdPerPlayer(false)" id="tsd-pp-total" class="px-2 py-0.5 rounded font-medium">Team Total</button>
-                <button onclick="setTeamSdPerPlayer(true)" id="tsd-pp-player" class="px-2 py-0.5 rounded font-medium">Per-Player</button>
+                <button onclick="setTeamSdScale('player')" id="tsd-sc-player" class="px-2 py-0.5 rounded font-medium">Per-Player</button>
+                <button onclick="setTeamSdScale('team1g')" id="tsd-sc-team1g" class="px-2 py-0.5 rounded font-medium">Team (1g)</button>
+                <button onclick="setTeamSdScale('team1wk')" id="tsd-sc-team1wk" class="px-2 py-0.5 rounded font-medium">Team (1-Wk)</button>
               </div>
               <button onclick="setTeamSdBasis('act10')" id="tsd-act10" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Actual Top-10</button>
               <button onclick="setTeamSdBasis('ht')" id="tsd-ht" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Hashtag Top-10</button>
+              <button onclick="setTeamSdBasis('actual')" id="tsd-actual" class="px-2.5 py-1 rounded border border-[var(--border)] font-medium">Actual Active</button>
             </div>
           </div>
           <div id="team-sd-wrap" class="overflow-x-auto max-h-[360px] overflow-y-auto"></div>
@@ -2058,7 +2060,7 @@
 
     let teamSdBasis = "act10";
     let teamSdTopN = 10;
-    let teamSdPerPlayer = true;
+    let teamSdScale = "player";
     function setTeamSdBasis(b) {
       teamSdBasis = b;
       renderTeamStatSd();
@@ -2069,47 +2071,55 @@
       if (el) el.textContent = String(teamSdTopN);
       renderTeamStatSd();
     }
-    function setTeamSdPerPlayer(flag) {
-      teamSdPerPlayer = !!flag;
+    function setTeamSdScale(sc) {
+      teamSdScale = sc;
       renderTeamStatSd();
+    }
+    function setTeamSdPerPlayer(flag) {
+      setTeamSdScale(flag ? "player" : "team1g");
     }
     function renderTeamStatSd() {
       const wrap = document.getElementById("team-sd-wrap");
       const sub = document.getElementById("team-sd-sub");
-      ["act10", "ht"].forEach(k => {
+      ["act10", "ht", "actual"].forEach(k => {
         const b = document.getElementById("tsd-" + k);
         if (!b) return;
-        b.textContent = k === "ht" ? `Hashtag Top-${teamSdTopN}` : `Actual Top-${teamSdTopN}`;
+        if (k === "ht") b.textContent = `Hashtag Top-${teamSdTopN}`;
+        else if (k === "act10") b.textContent = `Actual Top-${teamSdTopN}`;
+        else b.textContent = "Actual Active";
         b.className = k === teamSdBasis
           ? "px-2.5 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
           : "px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
       });
-      const bTot = document.getElementById("tsd-pp-total"), bPl = document.getElementById("tsd-pp-player");
-      if (bTot) bTot.className = !teamSdPerPlayer
-        ? "px-2 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
-        : "px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
-      if (bPl) bPl.className = teamSdPerPlayer
-        ? "px-2 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
-        : "px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      ["player", "team1g", "team1wk"].forEach(sc => {
+        const b = document.getElementById("tsd-sc-" + sc);
+        if (!b) return;
+        b.className = sc === teamSdScale
+          ? "px-2 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"
+          : "px-2 py-0.5 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      });
       if (!wrap) return;
-      const basePool = teamSdBasis === "ht" ? (DATA.teams_ht || []) : (DATA.teams_act10 || []);
+      const basePool = teamSdBasis === "ht" ? (DATA.teams_ht || []) : (teamSdBasis === "actual" ? (DATA.teams_actual || []) : (DATA.teams_act10 || []));
       if (!basePool.length) return;
-      const pool = teamSdTopN === 10 ? basePool : buildTopNTeams(teamSdBasis, teamSdTopN);
+      const pool = (teamSdBasis === "actual" || teamSdTopN === 10) ? basePool : buildTopNTeams(teamSdBasis, teamSdTopN);
       const nP = teamSdTopN;
+      const wkMult = teamSdScale === "team1wk" ? 3.5 : 1;
       if (sub) {
-        sub.textContent = teamSdPerPlayer
-          ? `Per-player mean (Top-${nP} / ${nP}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`
-          : `Team Total mean (Top-${nP}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD"}).`;
+        const pctDesc = pctSdMode === "vol" ? "Vol-Scaled by FGA/FTA" : "Flat League SD";
+        if (teamSdScale === "player") sub.textContent = `Per-player mean (${teamSdBasis === "actual" ? "Active / n" : `Top-${nP} / ${nP}`}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctDesc}).`;
+        else if (teamSdScale === "team1g") sub.textContent = `Team 1-Game mean (${teamSdBasis === "actual" ? "Active" : `Top-${nP}`}) & weekly ±SD (3.5g CV); FG% & FT% SD (${pctDesc}).`;
+        else sub.textContent = `Team 1-Week mean & ±SD (3.5g × ${teamSdBasis === "actual" ? "Active" : `Top-${nP}`}); FG% & FT% SD (${pctDesc}).`;
       }
       const rows = [...pool].sort((a, b) => (b.fga ?? 0) - (a.fga ?? 0));
+      const attLabel = teamSdScale === "player" ? "p" : (teamSdScale === "team1wk" ? "wk" : "g");
       wrap.innerHTML = `<table class="w-full text-xs border-collapse font-mono">
         <thead class="sticky top-0 bg-[var(--background)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
           <tr>
             <th class="py-1.5 px-2 text-left">#</th>
             <th class="py-1.5 px-2 text-left">Team</th>
-            <th class="py-1.5 px-2 text-right">${teamSdPerPlayer ? "FGA/p" : "FGA/g"}</th>
+            <th class="py-1.5 px-2 text-right">FGA/${attLabel}</th>
             <th class="py-1.5 px-2 text-right text-[var(--primary)]">FG% ±SD</th>
-            <th class="py-1.5 px-2 text-right">${teamSdPerPlayer ? "FTA/p" : "FTA/g"}</th>
+            <th class="py-1.5 px-2 text-right">FTA/${attLabel}</th>
             <th class="py-1.5 px-2 text-right text-[var(--primary)]">FT% ±SD</th>
             <th class="py-1.5 px-2 text-right">PTS ±SD</th>
             <th class="py-1.5 px-2 text-right">REB ±SD</th>
@@ -2122,17 +2132,18 @@
         </thead>
         <tbody>${rows.map((t, i) => {
           const isDDT = t.id === myTeamId;
+          const divN = teamSdBasis === "actual" ? (t.n || 10) : nP;
           const fgSd = getCatSd("FG%", t.stats["FG%"], t, pool) * 100;
           const ftSd = getCatSd("FT%", t.stats["FT%"], t, pool) * 100;
           const fgMean = t.stats["FG%"].toFixed(3).replace(/^0/, "");
           const ftMean = t.stats["FT%"].toFixed(3).replace(/^0/, "");
           const cCell = c => {
-            const val = teamSdPerPlayer ? (t.stats[c] / nP) : t.stats[c];
+            const val = teamSdScale === "player" ? (t.stats[c] / divN) : (t.stats[c] * wkMult);
             const sd = getCatSd(c, val, t, pool);
             return `<td class="py-1.5 px-2 text-right"><div class="font-bold">±${sd.toFixed(2)}</div><div class="text-[10px] text-[var(--muted-foreground)]">${val.toFixed(1)}</div></td>`;
           };
-          const fgaVal = teamSdPerPlayer ? ((t.fga ?? 0) / nP) : (t.fga ?? 0);
-          const ftaVal = teamSdPerPlayer ? ((t.fta ?? 0) / nP) : (t.fta ?? 0);
+          const fgaVal = teamSdScale === "player" ? ((t.fga ?? 0) / divN) : ((t.fga ?? 0) * wkMult);
+          const ftaVal = teamSdScale === "player" ? ((t.fta ?? 0) / divN) : ((t.fta ?? 0) * wkMult);
           return `<tr class="border-b border-[var(--border)] ${isDDT ? "ring-2 ring-inset ring-[var(--primary)] bg-[var(--background)] font-semibold" : ""}">
             <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${i + 1}</td>
             <td class="py-1.5 px-2 whitespace-nowrap font-sans">${escHtml(t.abbrev)} <span class="text-[10px] text-[var(--muted-foreground)]">${escHtml(t.name)}</span></td>
@@ -4783,7 +4794,7 @@
 
               const drawOrder = [...highlightSet].sort((a, b) => (a === myTeamId ? 1 : (b === myTeamId ? -1 : 0)));
               const labelXs = [];
-              const showSd = document.getElementById("box-show-sd")?.checked !== false;
+              const showSd = Boolean(document.getElementById("box-show-sd")?.checked);
               const pdfBaseY = cy - bh / 2 - 2;
               const maxPdfH = 24;
               const sdEntries = showSd ? drawOrder.map(tid => {
