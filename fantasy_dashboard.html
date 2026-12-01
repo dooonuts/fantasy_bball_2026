@@ -219,6 +219,10 @@
           <p class="text-xs text-[var(--muted-foreground)]">Min / Q1 / Median / Q3 / Max per category — further right =
             stronger (TO reversed). Click teams below (or dots on the chart) to compare multiple teams at once.</p>
         </div>
+        <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          <input id="box-show-sd" type="checkbox" checked onchange="drawBoxPlot()" class="accent-[var(--primary)]" />
+          <span>Overlay ±1 SD</span>
+        </label>
         <button type="button" onclick="clearBoxCompare()"
           class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset
           (DDT only)</button>
@@ -4709,12 +4713,27 @@
 
               const drawOrder = [...highlightSet].sort((a, b) => (a === myTeamId ? 1 : (b === myTeamId ? -1 : 0)));
               const labelXs = [];
-              drawOrder.forEach(tid => {
+              const showSd = document.getElementById("box-show-sd")?.checked !== false;
+              drawOrder.forEach((tid, dIdx) => {
                 const ct = teams.find(t => t.id === tid);
                 if (!ct) return;
-                const dx = xMap(ct.stats[cat]);
+                const val = ct.stats[cat];
+                const dx = xMap(val);
                 const col = getBoxTeamColor(tid, c2);
                 const isHov = tid === boxHoverTid && !boxSelectedTids.has(tid);
+                if (showSd) {
+                  const sdVal = getCatSd(cat, val, ct, teams);
+                  const xL = Math.max(pad.l, Math.min(w - pad.r, xMap(val - sdVal)));
+                  const xR = Math.max(pad.l, Math.min(w - pad.r, xMap(val + sdVal)));
+                  const sy = cy + (drawOrder.length > 1 ? ((dIdx % 3) - 1) * 3 : 0);
+                  ctx.save();
+                  ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.72;
+                  ctx.beginPath(); ctx.moveTo(xL, sy); ctx.lineTo(xR, sy);
+                  ctx.moveTo(xL, sy - 4); ctx.lineTo(xL, sy + 4);
+                  ctx.moveTo(xR, sy - 4); ctx.lineTo(xR, sy + 4);
+                  ctx.stroke();
+                  ctx.restore();
+                }
                 ctx.beginPath(); ctx.arc(dx, cy, tid === myTeamId ? 5.8 : 5.2, 0, Math.PI * 2);
                 ctx.fillStyle = col; ctx.fill();
                 ctx.strokeStyle = "#fff"; ctx.lineWidth = tid === myTeamId || isHov ? 1.5 : 1.2; ctx.stroke();
