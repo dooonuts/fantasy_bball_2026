@@ -96,6 +96,13 @@
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
+          <select id="proj-sel" onchange="setProjSource(this.value)"
+            title="Which Hashtag projections drive every Hashtag-based view. Blend = 50% Hashtag rest-of-season projection + 50% ESPN average over the last 7 / 15 days, scored like Hashtag's BLEND rankings."
+            class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-semibold">
+            <option value="ros">Hashtag: Rest of Season</option>
+            <option value="blend7">Hashtag: Blend 7</option>
+            <option value="blend15">Hashtag: Blend 15</option>
+          </select>
           <select id="my-team-sel" onchange="setMyTeam(this.value)"
             title="Select your team to personalize highlights, filters, and default matchups"
             class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-semibold"></select>
@@ -1254,6 +1261,7 @@
   </div>
 
   <script src="dashboard_data.js"></script>
+  <script src="dashboard_data_blends.js"></script>
   <script>
 
     const CATS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FG%", "FT%", "TO"];
@@ -6700,6 +6708,51 @@
             loadAndRenderModalGameLog(false);
           }
 
+          // Hashtag projection source. dashboard_data.js holds Rest of Season (ROS);
+          // dashboard_data_blends.js holds full DATA builds for Blend 7 / Blend 15 (see hashtag_blend.py).
+          let DATA_ROS = DATA;
+          let projSource = "ros";
+
+          function projDataSets() {
+            return Object.assign({ ros: DATA_ROS }, window.DATA_BLENDS || {});
+          }
+
+          function setProjSource(src, rerender = true) {
+            const sets = projDataSets();
+            if (!sets[src]) src = "ros";
+            projSource = src;
+            DATA = sets[src];
+            try { localStorage.setItem("fg_proj_source", src); } catch (_) { }
+            const sel = document.getElementById("proj-sel");
+            if (sel) {
+              [...sel.options].forEach(o => { o.disabled = !sets[o.value]; });
+              sel.value = src;
+            }
+            if (rerender) rerenderAll();
+          }
+
+          function reloadBlendData() {
+            return new Promise(resolve => {
+              const s = document.createElement("script");
+              s.src = "dashboard_data_blends.js?t=" + Date.now();
+              s.onload = s.onerror = () => { s.remove(); resolve(); };
+              document.head.appendChild(s);
+            });
+          }
+
+          function rerenderAll() {
+            renderTeams();
+            if (teamView === "box") drawBoxPlot();
+            if (currentTab === "playoffs") renderPlayoffs();
+            if (currentTab === "live") { initLiveWeek(true); renderLiveWeek(); }
+            if (currentTab === "matchup") renderMatchup();
+            if (currentTab === "players") { if (playerView === "scatter") drawScatter(); else renderPlayers(); }
+            if (currentTab === "punt") { const ps = document.getElementById("punt-player-sel"); if (ps) ps.innerHTML = ""; initPuntLab(); }
+            if (currentTab === "trade") initTradeMachine();
+            if (currentTab === "finder") renderTradeFinder();
+            if (currentTab === "opps") renderOpportunities();
+          }
+
           async function refreshData() {
             const btn = document.getElementById("btn-refresh");
             const st = document.getElementById("refresh-status");
@@ -6719,17 +6772,11 @@
               if (!res.ok) throw new Error("HTTP " + res.status);
               const nextData = await res.json();
               if (!nextData || !nextData.players) throw new Error(nextData?.error || "Empty refresh payload");
-              DATA = nextData;
+              DATA_ROS = nextData;
+              await reloadBlendData();
+              setProjSource(projSource, false);
               gameLogCache.clear();
-              renderTeams();
-              if (teamView === "box") drawBoxPlot();
-              if (currentTab === "playoffs") renderPlayoffs();
-              if (currentTab === "live") { initLiveWeek(true); renderLiveWeek(); }
-              if (currentTab === "matchup") renderMatchup();
-              if (currentTab === "players") { if (playerView === "scatter") drawScatter(); else renderPlayers(); }
-              if (currentTab === "punt") { const ps = document.getElementById("punt-player-sel"); if (ps) ps.innerHTML = ""; initPuntLab(); }
-              if (currentTab === "trade") initTradeMachine();
-              if (currentTab === "finder") renderTradeFinder();
+              rerenderAll();
               st.textContent = "Updated " + (DATA.updated_at || "now");
               st.style.color = "var(--chart-2)";
             } catch (e) {
@@ -6766,6 +6813,9 @@
             if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
           } catch (_) { }
 
+          let savedProj = "ros";
+          try { savedProj = localStorage.getItem("fg_proj_source") || "ros"; } catch (_) { }
+          setProjSource(savedProj, false);
           if (DATA.updated_at) document.getElementById("refresh-status").textContent = "Updated " + DATA.updated_at;
           const htBanner = document.getElementById("hashtag-missing-banner");
           if (htBanner) htBanner.classList.toggle("hidden", DATA.has_hashtag !== false);

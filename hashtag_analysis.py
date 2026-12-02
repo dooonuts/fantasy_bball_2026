@@ -21,9 +21,10 @@ def norm_name(s):
     s = s.replace(".", "").replace("'", "")
     return ALIASES.get(s, s)
 
+HT_CSV = os.environ.get("HT_CSV", "hashtag_top300.csv")  # refresh_dashboard.py sets this for BLEND builds
 ht_rows = []
-if os.path.exists("hashtag_top300.csv"):
-    with open("hashtag_top300.csv") as f:
+if os.path.exists(HT_CSV):
+    with open(HT_CSV) as f:
         ht_rows = list(csv.DictReader(f))
 
 ht_by_name = {}

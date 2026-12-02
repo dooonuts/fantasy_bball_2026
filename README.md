@@ -55,6 +55,9 @@ python3 import_hashtag.py path/to/hashtag_paste.txt
 python3 refresh_dashboard.py
 ```
 
+#### Blend 7 / Blend 15 projections
+When `hashtag_top300.csv` is present, `refresh_dashboard.py` also builds two blended projection sets (`hashtag_blend.py`): 50% Hashtag rest-of-season projection + 50% the player's ESPN average over the last 7 or 15 days. Totals are scored the way Hashtag scores its own BLEND rankings (against the blended player pool, with turnovers not counted), so the order closely matches Hashtag's BLEND7 / BLEND14. The full datasets go to `dashboard_data_blends.js`, and the header's **Hashtag** picker switches every Hashtag-based view between Rest of Season, Blend 7 and Blend 15.
+
 ---
 
 ## Core Components
@@ -69,6 +72,7 @@ python3 refresh_dashboard.py
   - Injects `DATA` and `tailwind_compiled.css` into `fantasy_dashboard.html`.
 - **`fetch_league.py`** — Pulls `mTeam`, `mRoster`, `mMatchup`, `mMatchupScore`, `mSettings`, `mStandings`, and `kona_player_info` from ESPN Fantasy API into `league_data.json` and `players_data.json` (reads `ESPN_S2` from environment).
 - **`fetch_schedule.py`** — Fetches the NBA regular-season pro schedule into `nba_schedule.json`.
+- **`hashtag_blend.py`** — Builds Blend 7 / Blend 15 projections from `hashtag_top300.csv` + ESPN last-7 / last-15 averages (used by `refresh_dashboard.py`).
 - **`import_hashtag.py`** — Optional: generates `hashtag_top300.csv` locally only when you upload/paste Hashtag Basketball projections (not stored in Git).
 - **`serve_dashboard.py`** — Local HTTP server for interactive dashboard use and refresh triggers.
 
