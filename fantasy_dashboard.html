@@ -1282,6 +1282,7 @@
                 <option value="sq">Best Shot Quality (xeFG%)</option>
                 <option value="efg">Highest Actual eFG%</option>
               </select>
+              <button type="button" onclick="toggleSqCompact()" id="btn-sq-compact" class="px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold" title="Toggle between compact columns and full shot-zone + defender-distance columns">Compact</button>
               <button type="button" onclick="resetShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset</button>
             </div>
           </div>
@@ -1310,7 +1311,7 @@
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[420px] overflow-y-auto">
           <table class="w-full text-xs border-collapse font-mono">
-            <thead class="sticky top-0 bg-[var(--card)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+            <thead id="sq-thead" class="sticky top-0 bg-[var(--card)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
               <tr>
                 <th class="py-2 px-3 text-left">#</th>
                 <th class="py-2 px-3 text-left font-sans">Player</th>
@@ -1874,6 +1875,18 @@
     let sqHits = [];
     let sqSelectedTids = new Set();
     let sqChipsReady = false;
+    let sqCompact = true;
+    function toggleSqCompact() {
+      sqCompact = !sqCompact;
+      const b = document.getElementById("btn-sq-compact");
+      if (b) {
+        b.textContent = sqCompact ? "Compact" : "Full Cols";
+        b.className = sqCompact
+          ? "px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold"
+          : "px-2 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      }
+      renderShotQuality();
+    }
     function toggleSqTeam(tid) {
       if (sqSelectedTids.has(tid)) sqSelectedTids.delete(tid);
       else sqSelectedTids.add(tid);
@@ -1919,10 +1932,27 @@
       const threshVal = document.getElementById("sq-thresh-val"); if (threshVal) threshVal.textContent = `${threshPct.toFixed(1)}%`;
       const sortBy = document.getElementById("sq-sort")?.value || "buy";
 
-      const th1 = document.getElementById("sq-th-z1"), th2 = document.getElementById("sq-th-z2"), th3 = document.getElementById("sq-th-z3");
-      if (th1 && th2 && th3) {
-        if (useDef) { th1.textContent = "Open% (4+ft)"; th2.textContent = "Tight% (<4ft)"; th3.textContent = "Loc xeFG%"; }
-        else { th1.textContent = "Rim%"; th2.textContent = "Mid%"; th3.textContent = "3P%"; }
+      const thead = document.getElementById("sq-thead");
+      const showLocExtra = !sqCompact && useDef;
+      const showDefExtra = !sqCompact && !useDef;
+      if (thead) {
+        thead.innerHTML = `<tr>
+          <th class="py-2 px-3 text-left">#</th>
+          <th class="py-2 px-3 text-left font-sans">Player</th>
+          <th class="py-2 px-2 text-left">Team</th>
+          <th class="py-2 px-2 text-right">FGA</th>
+          <th class="py-2 px-2 text-right">Shot Qual (xeFG%)</th>
+          <th class="py-2 px-2 text-right">Actual eFG%</th>
+          <th class="py-2 px-2 text-right">Shot Making (Δ)</th>
+          <th class="py-2 px-2 text-right">25–26 SM</th>
+          <th class="py-2 px-2 text-right">vs Base (Δ)</th>
+          <th class="py-2 px-2 text-right">${useDef ? "Open% (4+ft)" : "Rim%"}</th>
+          <th class="py-2 px-2 text-right">${useDef ? "Tight% (<4ft)" : "Mid%"}</th>
+          <th class="py-2 px-2 text-right">${useDef ? "Loc xeFG%" : "3P%"}</th>
+          ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
+          ${showDefExtra ? `<th class="py-2 px-2 text-right">Open% (4+ft)</th><th class="py-2 px-2 text-right">Tight% (<4ft)</th>` : ""}
+          <th class="py-2 px-3 text-center font-sans">Signal</th>
+        </tr>`;
       }
       const updEl = document.getElementById("sq-updated");
       if (updEl) {
@@ -1984,6 +2014,9 @@
         const c1 = useDef ? pct(p.open_pct) : pct(p.rim_pct || 0);
         const c2 = useDef ? pct(p.tight_pct) : pct(p.mid_pct || 0);
         const c3 = useDef ? pct(p.sq) : pct(p.three_pct || 0);
+        const extraCols = showLocExtra
+          ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
+          : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.open_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.tight_pct)}</td>` : "");
         return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isHi ? "bg-emerald-500/5" : ""}">
           <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
           <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isHi ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
@@ -1997,6 +2030,7 @@
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c1}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>
+          ${extraCols}
           <td class="py-1.5 px-3 text-center font-sans">${sig}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="13" class="py-6 text-center text-[var(--muted-foreground)] font-sans">No Shot Quality data found for this window/filter.</td></tr>`;
