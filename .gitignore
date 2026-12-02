@@ -7,6 +7,7 @@ __pycache__/
 league_data.json
 players_data.json
 espn_2026_history.json
+shot_quality.json
 dashboard_data.js
 dashboard_data.json
 dashboard_compact.json

@@ -1191,6 +1191,23 @@ def build_and_inject(write_outputs=True):
     sos_standings = build_sos(teams_act10)
     sos_standings_ht = build_sos(teams_ht)
 
+    sq_by_name = {}
+    sq_path = os.path.join(ROOT, "shot_quality.json")
+    if os.path.exists(sq_path):
+        with open(sq_path) as f:
+            for sp in json.load(f).get("players", []):
+                sq_by_name[norm_name(sp["name"])] = sp
+    for p in players_out:
+        sp = sq_by_name.get(norm_name(p["name"]))
+        if sp:
+            p["sq"] = sp["sq"]
+            p["efg"] = sp["efg"]
+            p["sm"] = sp["sm"]
+            p["sq_fga"] = sp["fga"]
+            p["rim_pct"] = sp["rim_pct"]
+            p["mid_pct"] = sp["mid_pct"]
+            p["three_pct"] = sp["three_pct"]
+
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "my_team_id": my_team_id,
