@@ -1207,6 +1207,11 @@ def build_and_inject(write_outputs=True):
             p["rim_pct"] = sp["rim_pct"]
             p["mid_pct"] = sp["mid_pct"]
             p["three_pct"] = sp["three_pct"]
+            if "sm_26" in sp:
+                p["sq_26"] = sp["sq_26"]
+                p["efg_26"] = sp["efg_26"]
+                p["sm_26"] = sp["sm_26"]
+                p["fga_26"] = sp["fga_26"]
 
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
