@@ -2195,13 +2195,15 @@
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
-      // Directional axis cue labels along X and Y
+      // Directional axis cue labels along X and Y (adapts to selected source & Y-basis)
+      const xCueL = (useScComb || useComb) ? "← Tougher locations / tighter defense" : (useDef ? "← Tighter defender contest" : "← Tougher shot locations / types");
+      const xCueR = (useScComb || useComb) ? "Easier locations / more open →" : (useDef ? "More open looks →" : "Easier shot locations / rim looks →");
       ctx.save();
       ctx.font = "10px sans-serif"; ctx.globalAlpha = 0.85;
       ctx.fillStyle = "#f59e0b"; ctx.textAlign = "left";
-      ctx.fillText("← Tougher shots / tighter defense", pad.l + 4, h - pad.b - 6);
+      ctx.fillText(xCueL, pad.l + 4, h - pad.b - 6);
       ctx.fillStyle = "#10b981"; ctx.textAlign = "right";
-      ctx.fillText("Easier shots / more open →", w - pad.r - 4, h - pad.b - 6);
+      ctx.fillText(xCueR, w - pad.r - 4, h - pad.b - 6);
       ctx.fillStyle = "#10b981"; ctx.textAlign = "left";
       ctx.fillText(useBaseY ? "↑ Making more shots than 25–26 baseline" : "↑ Making tougher shots than expected", pad.l + 6, pad.t + 12);
       ctx.fillStyle = "#f59e0b"; ctx.textAlign = "left";
