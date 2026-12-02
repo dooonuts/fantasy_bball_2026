@@ -1,4 +1,4 @@
-"""Fit a simple 5-fold out-of-fold Logistic Regression xFG%/xeFG% model on nba_shotchart.json."""
+"""Fit a simple 5-fold out-of-fold Logistic Regression xFG%/xeFG% model on 2026-27 and 2025-26 shotchartdetail."""
 
 from collections import defaultdict
 import json
@@ -11,12 +11,14 @@ from sklearn.model_selection import KFold
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-IN_PATH = os.path.join(ROOT, "nba_shotchart.json")
+IN_27 = os.path.join(ROOT, "nba_shotchart.json")
+IN_26 = os.path.join(ROOT, "nba_shotchart_2526.json")
 OUT_PATH = os.path.join(ROOT, "shotchart_sq.json")
 
 
-def main():
-    with open(IN_PATH) as f:
+def fit_season(path, label):
+    """Fit 5-fold OOF Logistic Regression on one season's shotchartdetail JSON."""
+    with open(path) as f:
         d = json.load(f)
     rs = d["resultSets"][0]
     idx = {h: i for i, h in enumerate(rs["headers"])}
@@ -46,7 +48,7 @@ def main():
 
     ll = round(float(log_loss(y, oof)), 5)
     auc = round(float(roc_auc_score(y, oof)), 5)
-    print(f"5-fold OOF Logistic (Zone+Dist+Angle+ACTION_TYPE+EOQ3): n={len(y)} | LogLoss={ll} | AUC={auc}")
+    print(f"{label} 5-fold OOF Logistic: n={len(y)} | LogLoss={ll} | AUC={auc}")
 
     p_exp, p_act, p_cnt = defaultdict(float), defaultdict(float), defaultdict(int)
     p_name = {}
@@ -59,21 +61,34 @@ def main():
         p_act[key] += int(r[idx["SHOT_MADE_FLAG"]]) * val
         p_cnt[key] += 1
 
-    players = []
+    out = {}
     for key, cnt in p_cnt.items():
         if cnt <= 0:
             continue
         sq = round(p_exp[key] / cnt, 4)
         efg = round(p_act[key] / cnt, 4)
-        players.append({
-            "name": p_name[key],
-            "fga": cnt,
-            "sq": sq,
-            "efg": efg,
-            "sm": round(efg - sq, 4),
-        })
+        out[key] = {"name": p_name[key], "fga": cnt, "sq": sq, "efg": efg, "sm": round(efg - sq, 4)}
+    return out, ll, auc, len(y)
+
+
+def main():
+    cur, ll27, auc27, n27 = fit_season(IN_27, "2026-27")
+    prev, ll26, auc26, n26 = fit_season(IN_26, "2025-26") if os.path.exists(IN_26) else ({}, None, None, 0)
+    players = []
+    for key, row in cur.items():
+        p26 = prev.get(key)
+        if p26 and p26["fga"] >= 50:
+            row["sq_26"] = p26["sq"]
+            row["efg_26"] = p26["efg"]
+            row["sm_26"] = p26["sm"]
+            row["fga_26"] = p26["fga"]
+        players.append(row)
     with open(OUT_PATH, "w") as f:
-        json.dump({"season": "2026-27", "n_shots": len(y), "log_loss": ll, "auc": auc, "players": players}, f, indent=2)
+        json.dump({
+            "season": "2026-27", "n_shots": n27, "log_loss": ll27, "auc": auc27,
+            "baseline_season": "2025-26", "n_shots_26": n26, "log_loss_26": ll26, "auc_26": auc26,
+            "players": players,
+        }, f, indent=2)
     print(f"Saved shotchart_sq.json ({len(players)} players)")
 
 

@@ -2015,7 +2015,7 @@
           <th class="py-2 px-2 text-right" title="Raw Field Goal Percentage (FGM / FGA)">Raw FG%</th>
           <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
-          ${!sqCompact ? `<th class="py-2 px-2 text-right" title="Shot Diet change: 26–27 xeFG% − 25–26 xeFG% (↑ easier looks, ↓ harder looks)">Diet Δ <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>` : ""}
+          ${!sqCompact ? `<th class="py-2 px-2 text-right" title="Shot Diet change: 26–27 xeFG% − 25–26 xeFG% (↑ easier looks, ↓ harder looks)">Diet Δ <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th><th class="py-2 px-2 text-right" title="Open% (4+ft) change vs 25–26 (↑ more open, ↓ guarded tighter)">Open% Δ</th>` : ""}
           <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
@@ -2058,10 +2058,12 @@
         const ws = getWinStats(p);
         if (!ws || ws.sq == null || ws.efg == null || ws.fga < minFga) return null;
         const sm = ws.efg - ws.sq;
-        const vsBase = p.sm_26 != null ? sm - p.sm_26 : null;
-        const dietDelta = (p.sq != null && p.sq_26 != null) ? (p.sq - p.sq_26) : null;
+        const baseSm = (useScComb || useSc) ? (p.sc_sm_26 ?? p.sm_26) : (useDef ? (p.def_sm_26 ?? p.sm_26) : p.sm_26);
+        const baseSq = (useScComb || useSc) ? (p.sc_sq_26 ?? p.sq_26) : (useDef ? (p.def_sq_26 ?? p.sq_26) : p.sq_26);
+        const vsBase = baseSm != null ? sm - baseSm : null;
+        const dietDelta = (baseSq != null) ? (ws.sq - baseSq) : null;
         const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
-        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _fg: ws.fg, _sm: sm, _vsBase: vsBase, _dietDelta: dietDelta, _yVal: yVal };
+        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _fg: ws.fg, _sm: sm, _baseSm: baseSm, _baseSq: baseSq, _vsBase: vsBase, _dietDelta: dietDelta, _yVal: yVal };
       }).filter(Boolean);
 
       if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
@@ -2132,9 +2134,14 @@
           return `${arr}${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
         };
         const dietCol = p._dietDelta == null ? "text-[var(--muted-foreground)]" : (p._dietDelta >= 0.015 ? "text-emerald-400 font-semibold" : (p._dietDelta <= -0.015 ? "text-amber-400 font-semibold" : "text-[var(--muted-foreground)]"));
-        const dietTip = p._dietDelta != null ? `25–26 xeFG%: ${pct(p.sq_26)} (Diet Δ: ${fmtDelta(p._dietDelta)} ${p._dietDelta >= 0.015 ? "easier" : (p._dietDelta <= -0.015 ? "harder" : "steady")})` : "";
+        const dietTip = p._dietDelta != null ? `25–26 xeFG%: ${pct(p._baseSq)} (Diet Δ: ${fmtDelta(p._dietDelta)} ${p._dietDelta >= 0.015 ? "easier" : (p._dietDelta <= -0.015 ? "harder" : "steady")})` : "";
         const sqArrow = p._dietDelta == null ? "" : (p._dietDelta >= 0.015 ? `<span class="text-emerald-400 ml-0.5" title="${dietTip}">↑</span>` : (p._dietDelta <= -0.015 ? `<span class="text-amber-400 ml-0.5" title="${dietTip}">↓</span>` : ""));
         const dietTd = !sqCompact ? `<td class="py-1.5 px-2 text-right ${dietCol}" title="${dietTip}">${fmtArrow(p._dietDelta)}</td>` : "";
+        const openDelta = (p.open_pct != null && p.open_pct_26 != null) ? (p.open_pct - p.open_pct_26) : null;
+        const openCol = openDelta == null ? "text-[var(--muted-foreground)]" : (openDelta >= 0.03 ? "text-emerald-400 font-semibold" : (openDelta <= -0.03 ? "text-amber-400 font-semibold" : "text-[var(--muted-foreground)]"));
+        const openTip = openDelta != null ? `25–26 Open%: ${pct(p.open_pct_26)} → 26–27: ${pct(p.open_pct)} (${fmtDelta(openDelta)})` : "";
+        const openDeltaTd = !sqCompact ? `<td class="py-1.5 px-2 text-right ${openCol}" title="${openTip}">${fmtArrow(openDelta, 0.03)}</td>` : "";
+        const openArrow = (hasDefCols && sqCompact && openDelta != null) ? (openDelta >= 0.03 ? `<span class="text-emerald-400 ml-0.5" title="${openTip}">↑</span>` : (openDelta <= -0.03 ? `<span class="text-amber-400 ml-0.5" title="${openTip}">↓</span>` : "")) : "";
         return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isHi ? "bg-emerald-500/5" : ""}">
           <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
           <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isHi ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
@@ -2144,10 +2151,11 @@
           <td class="py-1.5 px-2 text-right font-semibold">${pct(p._efg)}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p._fg)}</td>
           <td class="py-1.5 px-2 text-right ${smCol}">${fmtDelta(p._sm)}</td>
-          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${fmtDelta(p.sm_26)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${fmtDelta(p._baseSm)}</td>
           ${dietTd}
+          ${openDeltaTd}
           <td class="py-1.5 px-2 text-right ${vbCol}">${fmtArrow(p._vsBase, thresh)}</td>
-          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c1}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]" title="${openTip}">${c1}${openArrow}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
           ${defBucketMid}
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>
