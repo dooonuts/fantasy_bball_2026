@@ -1381,11 +1381,18 @@ def build_and_inject(write_outputs=True):
                 p["comb_sm"] = round(p["efg"] - comb_sq, 4)
                 p["comb_sq_lin"] = comb_sq_lin
                 p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
+                comb_logit_raw = _logit_prob(p["sq"]) + contest_logit
+                comb_sq_raw = round(1.0 / (1.0 + math.exp(-comb_logit_raw)), 4)
+                p["comb_sq_raw"] = comb_sq_raw
+                p["comb_sm_raw"] = round(p["efg"] - comb_sq_raw, 4)
             scp = sc_by_name.get(key)
             if scp:
                 sc_comb_logit = _logit_prob(scp["sq"]) + rel_logit
                 p["comb_sc_sq"] = round(1.0 / (1.0 + math.exp(-sc_comb_logit)), 4)
                 p["comb_sc_sm"] = round(scp["efg"] - p["comb_sc_sq"], 4)
+                sc_comb_logit_raw = _logit_prob(scp["sq"]) + contest_logit
+                p["comb_sc_sq_raw"] = round(1.0 / (1.0 + math.exp(-sc_comb_logit_raw)), 4)
+                p["comb_sc_sm_raw"] = round(scp["efg"] - p["comb_sc_sq_raw"], 4)
 
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),

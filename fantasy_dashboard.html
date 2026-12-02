@@ -1265,9 +1265,11 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
-                <option value="sc_comb" selected>Combined (ShotChart+Action + Def)</option>
+                <option value="sc_comb" selected>Combined (ShotChart+Action + Adj Open%)</option>
+                <option value="sc_comb_raw">Combined (ShotChart+Action + Raw Open%)</option>
                 <option value="sc">ShotChart (+Action + EOQ3)</option>
-                <option value="comb">Combined (PBPStats + Def)</option>
+                <option value="comb">Combined (PBPStats + Adj Open%)</option>
+                <option value="comb_raw">Combined (PBPStats + Raw Open%)</option>
                 <option value="comb_lin">Combined (Linear)</option>
                 <option value="def">Defender Dist (NBA)</option>
                 <option value="loc">Shot Location (PBPStats)</option>
@@ -2249,12 +2251,14 @@
       if (!tbody) return;
       populateSqChips();
       const src = document.getElementById("sq-source")?.value || "sc_comb";
-      const useScComb = src === "sc_comb" && DATA.players.some(p => p.comb_sc_sq != null);
+      const useScCombRaw = src === "sc_comb_raw" && DATA.players.some(p => p.comb_sc_sq_raw != null);
+      const useScComb = (src === "sc_comb" || (src === "sc_comb_raw" && !useScCombRaw)) && DATA.players.some(p => p.comb_sc_sq != null);
       const useSc = src === "sc" && DATA.players.some(p => p.sc_sq != null);
-      const useComb = (src === "comb" || src === "comb_lin" || (src === "sc_comb" && !useScComb)) && DATA.players.some(p => p.comb_sq != null);
+      const useCombRaw = src === "comb_raw" && DATA.players.some(p => p.comb_sq_raw != null);
+      const useComb = (src === "comb" || src === "comb_lin" || (src === "comb_raw" && !useCombRaw) || (src === "sc_comb" && !useScComb)) && DATA.players.some(p => p.comb_sq != null);
       const useCombLin = src === "comb_lin" && DATA.players.some(p => p.comb_sq_lin != null);
-      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin" || src === "sc_comb") && !useComb && !useScComb)) && DATA.players.some(p => p.def_sq != null);
-      const hasDefCols = useScComb || useComb || useDef;
+      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin" || src === "comb_raw" || src === "sc_comb" || src === "sc_comb_raw") && !useComb && !useCombRaw && !useScComb && !useScCombRaw)) && DATA.players.some(p => p.def_sq != null);
+      const hasDefCols = useScComb || useScCombRaw || useComb || useCombRaw || useDef;
       const win = document.getElementById("sq-window")?.value || "season";
       const filt = document.getElementById("sq-filter")?.value || "all";
       const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
@@ -2289,7 +2293,7 @@
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
           ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
-          <th class="py-2 px-2 text-right">${useScComb || useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
+          <th class="py-2 px-2 text-right">${useScComb || useScCombRaw || useComb || useCombRaw ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
           ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
           ${showDefExtra ? `<th class="py-2 px-2 text-right">0–2ft%</th><th class="py-2 px-2 text-right">2–4ft%</th><th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
           <th class="py-2 px-3 text-center font-sans">Signal</th>
@@ -2305,12 +2309,13 @@
       }
 
       const getWinStats = p => {
-        const sqBase = useScComb ? p.comb_sc_sq : (useSc ? p.sc_sq : (useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq))));
+        const sqBase = useScCombRaw ? p.comb_sc_sq_raw : (useScComb ? p.comb_sc_sq : (useSc ? p.sc_sq : (useCombLin ? p.comb_sq_lin : (useCombRaw ? p.comb_sq_raw : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq))))));
         if (win === "season") {
           const rawFg = p.act_s ? p.act_s[2] : null;
+          if (useScCombRaw) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.comb_sc_sq_raw };
           if (useScComb) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.comb_sc_sq };
           if (useSc) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.sc_sq };
-          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
+          if (useComb || useCombRaw) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
           return useDef
             ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
             : { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.sq };
@@ -2327,8 +2332,8 @@
         const ws = getWinStats(p);
         if (!ws || ws.sq == null || ws.efg == null || ws.fga < minFga) return null;
         const sm = ws.efg - ws.sq;
-        const baseSm = (useScComb || useSc) ? (p.sc_sm_26 ?? p.sm_26) : (useDef ? (p.def_sm_26 ?? p.sm_26) : p.sm_26);
-        const baseSq = (useScComb || useSc) ? (p.sc_sq_26 ?? p.sq_26) : (useDef ? (p.def_sq_26 ?? p.sq_26) : p.sq_26);
+        const baseSm = (useScComb || useScCombRaw || useSc) ? (p.sc_sm_26 ?? p.sm_26) : (useDef ? (p.def_sm_26 ?? p.sm_26) : p.sm_26);
+        const baseSq = (useScComb || useScCombRaw || useSc) ? (p.sc_sq_26 ?? p.sq_26) : (useDef ? (p.def_sq_26 ?? p.sq_26) : p.sq_26);
         const vsBase = baseSm != null ? sm - baseSm : null;
         const dietDelta = (baseSq != null) ? (ws.sq - baseSq) : null;
         const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
@@ -2397,7 +2402,7 @@
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
           : "";
         const relOpTip = p.rel_open_pct != null ? `Rel Open% vs shot profile: ${p.rel_open_pct >= 0 ? "+" : ""}${(p.rel_open_pct * 100).toFixed(1)}%` : "";
-        const c3 = useScComb || useComb ? fmtDelta(p.rel_contest_adj ?? p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
+        const c3 = useScComb || useComb ? fmtDelta(p.rel_contest_adj ?? p.contest_adj) : (useScCombRaw || useCombRaw ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0)));
         const extraCols = showLocExtra
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
           : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
@@ -2472,17 +2477,17 @@
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
-      ctx.textAlign = "center"; ctx.fillText(useScComb ? "Combined Expected eFG% (ShotChart+Action + Def)" : (useSc ? "ShotChart Logistic xeFG% (Zone+Dist+Action+EOQ3)" : (useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")))), (pad.l + w - pad.r) / 2, h - 6);
+      ctx.textAlign = "center"; ctx.fillText(useScComb ? "Combined Expected eFG% (ShotChart+Action + Adj Open%)" : (useScCombRaw ? "Combined Expected eFG% (ShotChart+Action + Raw Open%)" : (useSc ? "ShotChart Logistic xeFG% (Zone+Dist+Action+EOQ3)" : (useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Adj Open%)" : (useCombRaw ? "Combined Expected eFG% (Log-Odds: Loc + Raw Open%)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")))))), (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
       // Directional axis cue labels along X and Y (adapts to selected source & Y-basis)
-      const xCueL = useScComb ? "← Tougher locations & actions / tighter defense"
-        : (useComb ? "← Tougher locations / tighter defense"
+      const xCueL = (useScComb || useScCombRaw) ? "← Tougher locations & actions / tighter defense"
+        : ((useComb || useCombRaw) ? "← Tougher locations / tighter defense"
           : (useDef ? "← Tighter defender contest"
             : (useSc ? "← Tougher shot locations & actions" : "← Tougher shot locations")));
-      const xCueR = useScComb ? "Easier locations & actions / more open →"
-        : (useComb ? "Easier locations / more open →"
+      const xCueR = (useScComb || useScCombRaw) ? "Easier locations & actions / more open →"
+        : ((useComb || useCombRaw) ? "Easier locations / more open →"
           : (useDef ? "More open looks →"
             : (useSc ? "Easier shot locations & actions →" : "Easier shot locations / rim looks →")));
       ctx.save();
