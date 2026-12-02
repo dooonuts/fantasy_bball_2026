@@ -1275,13 +1275,6 @@
                 <option value="fa">Free Agents</option>
                 <option value="ros">Rostered Only</option>
               </select>
-              <select id="sq-minfga" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
-                <option value="20">Min 20 FGA</option>
-                <option value="50">Min 50 FGA</option>
-                <option value="100" selected>Min 100 FGA</option>
-                <option value="150">Min 150 FGA</option>
-                <option value="200">Min 200 FGA</option>
-              </select>
               <select id="sq-sort" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
                 <option value="buy">Buy-Low (Lowest SM)</option>
                 <option value="buy_base">Buy-Low vs 25–26 Baseline</option>
@@ -1289,8 +1282,29 @@
                 <option value="sq">Best Shot Quality (xeFG%)</option>
                 <option value="efg">Highest Actual eFG%</option>
               </select>
+              <button type="button" onclick="resetShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset</button>
             </div>
           </div>
+          <div class="flex flex-wrap items-center gap-4 text-xs pt-1 border-t border-[var(--border)]/60">
+            <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
+              <span>Min FGA: <strong id="sq-minfga-val" class="text-[var(--foreground)] font-mono">100</strong></span>
+              <input id="sq-minfga" type="range" min="0" max="250" step="10" value="100" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+            </label>
+            <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
+              <span>Signal ±Δ: <strong id="sq-thresh-val" class="text-[var(--foreground)] font-mono">4.0%</strong></span>
+              <input id="sq-thresh" type="range" min="2" max="10" step="0.5" value="4" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+            </label>
+            <input id="sq-search" type="text" placeholder="Highlight player..." oninput="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-band" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>±Band</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-labels" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>Labels</span>
+            </label>
+          </div>
+          <div id="sq-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <canvas id="sq-canvas" class="w-full cursor-pointer" style="height:380px"></canvas>
           <div id="sq-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
         </div>
@@ -1858,15 +1872,51 @@
     }
 
     let sqHits = [];
+    let sqSelectedTids = new Set();
+    let sqChipsReady = false;
+    function toggleSqTeam(tid) {
+      if (sqSelectedTids.has(tid)) sqSelectedTids.delete(tid);
+      else sqSelectedTids.add(tid);
+      renderShotQuality();
+    }
+    function resetShotQuality() {
+      sqSelectedTids = new Set([myTeamId]);
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
+      setVal("sq-source", "def"); setVal("sq-window", "season"); setVal("sq-filter", "all");
+      setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-search", "");
+      setChk("sq-show-band", true); setChk("sq-show-labels", true);
+      renderShotQuality();
+    }
+    function populateSqChips() {
+      const wrap = document.getElementById("sq-team-chips");
+      if (!wrap) return;
+      if (!sqChipsReady) { sqSelectedTids.add(myTeamId); sqChipsReady = true; }
+      const teams = [...(DATA.teams_ht || [])].sort((a, b) => a.abbrev.localeCompare(b.abbrev));
+      const chips = [{ id: 0, abbrev: "FA" }, ...teams];
+      wrap.innerHTML = `<span class="text-[var(--muted-foreground)] mr-1">Highlight:</span>` + chips.map(t => {
+        const on = sqSelectedTids.has(t.id);
+        const col = t.id === 0 ? "#38bdf8" : getBoxTeamColor(t.id, "#10b981");
+        return `<button type="button" onclick="toggleSqTeam(${t.id})" class="px-2 py-0.5 rounded border text-[11px] font-mono transition" style="${on ? `border-color:${col};background:${col}22;color:${col};font-weight:700` : "border-color:var(--border);color:var(--muted-foreground)"}">${escHtml(t.abbrev)}</button>`;
+      }).join("");
+    }
     function renderShotQuality() {
       const tbody = document.getElementById("sq-tbody");
       const canvas = document.getElementById("sq-canvas");
       if (!tbody) return;
+      populateSqChips();
       const src = document.getElementById("sq-source")?.value || "def";
       const useDef = src === "def" && DATA.players.some(p => p.def_sq != null);
       const win = document.getElementById("sq-window")?.value || "season";
       const filt = document.getElementById("sq-filter")?.value || "all";
-      const minFga = Number(document.getElementById("sq-minfga")?.value || 100);
+      const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
+      const threshPct = Number(document.getElementById("sq-thresh")?.value ?? 4);
+      const thresh = threshPct / 100;
+      const searchQ = (document.getElementById("sq-search")?.value || "").trim().toLowerCase();
+      const showBand = document.getElementById("sq-show-band")?.checked !== false;
+      const showLabels = document.getElementById("sq-show-labels")?.checked !== false;
+      const minFgaVal = document.getElementById("sq-minfga-val"); if (minFgaVal) minFgaVal.textContent = String(minFga);
+      const threshVal = document.getElementById("sq-thresh-val"); if (threshVal) threshVal.textContent = `${threshPct.toFixed(1)}%`;
       const sortBy = document.getElementById("sq-sort")?.value || "buy";
 
       const th1 = document.getElementById("sq-th-z1"), th2 = document.getElementById("sq-th-z2"), th3 = document.getElementById("sq-th-z3");
@@ -1909,6 +1959,7 @@
       if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
       else if (filt === "fa") rows = rows.filter(p => p.tid === 0);
       else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
+      if (searchQ) rows = rows.filter(p => p.name.toLowerCase().includes(searchQ) || p.team.toLowerCase().includes(searchQ));
 
       rows.sort((a, b) => {
         if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
@@ -1921,21 +1972,21 @@
       const pct = v => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
       const fmtDelta = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
       tbody.innerHTML = rows.map((p, i) => {
-        const smCol = p._sm <= -0.04 ? "text-amber-400 font-bold" : (p._sm >= 0.04 ? "text-emerald-400 font-bold" : "");
-        const vbCol = p._vsBase == null ? "text-[var(--muted-foreground)]" : (p._vsBase <= -0.04 ? "text-amber-400 font-bold" : (p._vsBase >= 0.04 ? "text-emerald-400 font-bold" : ""));
+        const smCol = p._sm <= -thresh ? "text-amber-400 font-bold" : (p._sm >= thresh ? "text-emerald-400 font-bold" : "");
+        const vbCol = p._vsBase == null ? "text-[var(--muted-foreground)]" : (p._vsBase <= -thresh ? "text-amber-400 font-bold" : (p._vsBase >= thresh ? "text-emerald-400 font-bold" : ""));
         const sigRef = p._vsBase != null ? p._vsBase : p._sm;
-        const sig = sigRef <= -0.04
+        const sig = sigRef <= -thresh
           ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-semibold">Buy-Low</span>`
-          : (sigRef >= 0.04
+          : (sigRef >= thresh
             ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-semibold">Hot SM</span>`
             : `<span class="text-[var(--muted-foreground)] text-[10px]">On-Pace</span>`);
-        const isDDT = p.tid === myTeamId;
+        const isHi = sqSelectedTids.has(p.tid);
         const c1 = useDef ? pct(p.open_pct) : pct(p.rim_pct || 0);
         const c2 = useDef ? pct(p.tight_pct) : pct(p.mid_pct || 0);
         const c3 = useDef ? pct(p.sq) : pct(p.three_pct || 0);
-        return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isDDT ? "bg-emerald-500/5" : ""}">
+        return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isHi ? "bg-emerald-500/5" : ""}">
           <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
-          <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isDDT ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
+          <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isHi ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
           <td class="py-1.5 px-2 ${p.tid === 0 ? "text-sky-400" : "text-[var(--muted-foreground)]"}">${escHtml(p.team)}</td>
           <td class="py-1.5 px-2 text-right">${p._fga}</td>
           <td class="py-1.5 px-2 text-right">${pct(p._sq)}</td>
@@ -1986,26 +2037,42 @@
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(`${win === "season" ? "Season" : win.toUpperCase()} Actual eFG%`, 0, 0); ctx.restore();
 
-      // y = x expected line
+      // y = x expected line + optional ±thresh band
+      if (showBand) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.moveTo(xMap(minV), yMap(minV + thresh));
+        ctx.lineTo(xMap(maxV), yMap(maxV + thresh));
+        ctx.lineTo(xMap(maxV), yMap(maxV - thresh));
+        ctx.lineTo(xMap(minV), yMap(minV - thresh));
+        ctx.closePath();
+        ctx.fillStyle = "#f59e0b"; ctx.globalAlpha = 0.08; ctx.fill();
+        ctx.restore();
+      }
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.75;
       ctx.beginPath(); ctx.moveTo(xMap(minV), yMap(minV)); ctx.lineTo(xMap(maxV), yMap(maxV)); ctx.stroke();
       ctx.restore();
 
       sqHits = [];
-      const ordered = [...rows].sort((a, b) => (a.tid === myTeamId ? 1 : 0) - (b.tid === myTeamId ? 1 : 0));
+      const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
       ordered.forEach(p => {
         const cx = xMap(p._sq), cy = yMap(p._efg);
-        const isDDT = p.tid === myTeamId, isFA = p.tid === 0;
-        const col = isDDT ? "#10b981" : (isFA ? "#38bdf8" : "#64748b");
-        const r = isDDT ? 5.5 : (isFA ? 4 : 3.5);
+        const isHi = sqSelectedTids.has(p.tid);
+        const col = isHi ? (p.tid === 0 ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : (p.tid === 0 ? "#38bdf8" : "#64748b");
+        const r = isHi ? 5.5 : 3.4;
         sqHits.push({ x: cx, y: cy, p });
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = col; ctx.globalAlpha = isDDT ? 0.95 : (isFA ? 0.7 : 0.45); ctx.fill();
+        ctx.fillStyle = col; ctx.globalAlpha = isHi ? 0.95 : 0.35; ctx.fill();
         ctx.globalAlpha = 1;
-        if (isDDT) {
+        if (isHi) {
           ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke();
-          ctx.fillStyle = "#10b981"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
-          ctx.fillText(p.name.split(" ").slice(-1)[0], cx + 7, cy + 3);
+          if (showLabels) {
+            ctx.fillStyle = col; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
+            ctx.fillText(p.name.split(" ").slice(-1)[0], cx + 7, cy + 3);
+          }
         }
       });
     }
