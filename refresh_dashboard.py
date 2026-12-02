@@ -1221,7 +1221,8 @@ def build_and_inject(write_outputs=True):
         with open(def_shots_path) as f:
             raw_def_shots = json.load(f)
         buckets = ["0-2 Feet - Very Tight", "2-4 Feet - Tight", "4-6 Feet - Open", "6+ Feet - Wide Open"]
-        lg_2m, lg_2a, lg_3m, lg_3a = {}, {}, {}, {}
+        lg_2m, lg_3a = {}, {}
+        all_2m = all_2a = all_3m = all_3a = 0.0
         by_pname = {}
         for b in buckets:
             rs = (raw_def_shots.get(b) or {}).get("resultSets", [{}])[0]
@@ -1237,17 +1238,22 @@ def build_and_inject(write_outputs=True):
                 fg3a = float(r[idx["FG3A"]] or 0)
                 fg3m = float(r[idx["FG3M"]] or 0)
                 s2m += fg2m; s2a += fg2a; s3m += fg3m; s3a += fg3a
+                all_2m += fg2m; all_2a += fg2a; all_3m += fg3m; all_3a += fg3a
                 ent = by_pname.setdefault(nm, {})
                 ent[b] = (fga, fgm, fg2a, fg2m, fg3a, fg3m)
             lg_2m[b] = (s2m / s2a) if s2a > 0 else 0.50
             lg_3a[b] = (1.5 * s3m / s3a) if s3a > 0 else 0.50
+        lg_all_2pt = (all_2m / all_2a) if all_2a > 0 else 0.50
+        lg_all_3efg = (1.5 * all_3m / all_3a) if all_3a > 0 else 0.50
         for p in players_out:
             ent = by_pname.get(norm_name(p["name"]))
             if not ent:
                 continue
-            tot_a = tot_efgm = exp_efgm = open_a = tight_a = 0.0
+            tot_a = tot_efgm = exp_efgm = open_a = tight_a = tot_2a = tot_3a = 0.0
             for b, (fga, fgm, fg2a, fg2m, fg3a, fg3m) in ent.items():
                 tot_a += fga
+                tot_2a += fg2a
+                tot_3a += fg3a
                 tot_efgm += fg2m + 1.5 * fg3m
                 exp_efgm += fg2a * lg_2m[b] + fg3a * lg_3a[b]
                 if b.startswith("4-6") or b.startswith("6+"):
@@ -1257,12 +1263,18 @@ def build_and_inject(write_outputs=True):
             if tot_a > 0:
                 def_sq = round(exp_efgm / tot_a, 4)
                 def_efg = round(tot_efgm / tot_a, 4)
+                base_2p3p = (tot_2a * lg_all_2pt + tot_3a * lg_all_3efg) / tot_a
+                contest_adj = round(def_sq - base_2p3p, 4)
                 p["def_sq"] = def_sq
                 p["def_efg"] = def_efg
                 p["def_sm"] = round(def_efg - def_sq, 4)
                 p["def_fga"] = int(round(tot_a))
                 p["open_pct"] = round(open_a / tot_a, 3)
                 p["tight_pct"] = round(tight_a / tot_a, 3)
+                p["contest_adj"] = contest_adj
+                if p.get("sq") is not None and p.get("efg") is not None:
+                    p["comb_sq"] = round(p["sq"] + contest_adj, 4)
+                    p["comb_sm"] = round(p["efg"] - p["comb_sq"], 4)
 
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
