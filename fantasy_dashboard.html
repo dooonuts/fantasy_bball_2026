@@ -1275,6 +1275,7 @@
               </select>
               <select id="sq-filter" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
                 <option value="all">All Players</option>
+                <option value="chips">Selected Team Chips</option>
                 <option value="ddt">My Team (DDT)</option>
                 <option value="fa">Free Agents</option>
                 <option value="ros">Rostered Only</option>
@@ -1323,7 +1324,7 @@
           <div id="sq-fit-eq" class="text-[11px] text-[var(--muted-foreground)] font-mono"></div>
           <div id="sq-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
         </div>
-        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[420px] overflow-y-auto">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[560px] overflow-y-auto">
           <table class="w-full text-xs border-collapse font-mono">
             <thead id="sq-thead" class="sticky top-0 bg-[var(--card)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
               <tr>
@@ -1939,11 +1940,13 @@
       if (!sqChipsReady) { sqSelectedTids.add(myTeamId); sqChipsReady = true; }
       const teams = [...(DATA.teams_ht || [])].sort((a, b) => a.abbrev.localeCompare(b.abbrev));
       const chips = [{ id: 0, abbrev: "FA" }, ...teams];
+      const filt = document.getElementById("sq-filter")?.value || "all";
+      const onlyChips = filt === "chips";
       wrap.innerHTML = `<span class="text-[var(--muted-foreground)] mr-1">Highlight:</span>` + chips.map(t => {
         const on = sqSelectedTids.has(t.id);
         const col = t.id === 0 ? "#38bdf8" : getBoxTeamColor(t.id, "#10b981");
         return `<button type="button" onclick="toggleSqTeam(${t.id})" class="px-2 py-0.5 rounded border text-[11px] font-mono transition" style="${on ? `border-color:${col};background:${col}22;color:${col};font-weight:700` : "border-color:var(--border);color:var(--muted-foreground)"}">${escHtml(t.abbrev)}</button>`;
-      }).join("");
+      }).join("") + `<button type="button" onclick="const f=document.getElementById('sq-filter');if(f){f.value=f.value==='chips'?'all':'chips';renderShotQuality();}" class="ml-2 px-2 py-0.5 rounded border text-[11px] font-sans transition" style="${onlyChips ? "border-color:var(--primary);background:var(--primary);color:var(--primary-foreground);font-weight:700" : "border-color:var(--border);color:var(--muted-foreground)"}">${onlyChips ? "Showing Selected Only ✕" : "Filter Table to Selected"}</button>`;
     }
     function renderShotQuality() {
       const tbody = document.getElementById("sq-tbody");
@@ -2030,6 +2033,7 @@
       else if (filt === "fa") rows = rows.filter(p => p.tid === 0);
       else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
       if (searchQ) rows = rows.filter(p => p.name.toLowerCase().includes(searchQ) || p.team.toLowerCase().includes(searchQ));
+      const tableRows = filt === "chips" ? rows.filter(p => sqSelectedTids.has(p.tid)) : rows;
 
       // Fit FGA-weighted OLS on plotted Y (_yVal) vs X (_sq)
       let fitA = 0, fitB = 0, fitR2 = 0, hasFit = false;
@@ -2057,7 +2061,7 @@
           : "";
       }
 
-      rows.sort((a, b) => {
+      tableRows.sort((a, b) => {
         if (sortBy === "buy_fit") return a._fitRes - b._fitRes;
         if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
         if (sortBy === "hot") return b._sm - a._sm;
@@ -2068,7 +2072,7 @@
 
       const pct = v => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
       const fmtDelta = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
-      tbody.innerHTML = rows.map((p, i) => {
+      tbody.innerHTML = tableRows.map((p, i) => {
         const smCol = p._sm <= -thresh ? "text-amber-400 font-bold" : (p._sm >= thresh ? "text-emerald-400 font-bold" : "");
         const vbCol = p._vsBase == null ? "text-[var(--muted-foreground)]" : (p._vsBase <= -thresh ? "text-amber-400 font-bold" : (p._vsBase >= thresh ? "text-emerald-400 font-bold" : ""));
         const sigRef = p._yVal;
