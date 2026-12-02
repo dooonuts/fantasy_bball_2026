@@ -1983,6 +1983,7 @@
           <th class="py-2 px-2 text-right">FGA</th>
           <th class="py-2 px-2 text-right" title="Expected eFG% given combined/defender/location shot quality">Shot Qual (xeFG%) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right" title="eFG% = FG% + (0.5 × 3PM) / FGA">Actual eFG% <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="Raw Field Goal Percentage (FGM / FGA)">Raw FG%</th>
           <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
@@ -2007,17 +2008,18 @@
       const getWinStats = p => {
         const sqBase = useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq);
         if (win === "season") {
-          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, sq: p.comb_sq };
+          const rawFg = p.act_s ? p.act_s[2] : null;
+          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.comb_sq };
           return useDef
-            ? { fga: p.def_fga || 0, efg: p.def_efg, sq: p.def_sq }
-            : { fga: p.sq_fga || 0, efg: p.efg, sq: p.sq };
+            ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
+            : { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.sq };
         }
         const s = win === "l7" ? p.l7_s : (win === "l15" ? p.l15_s : p.l30_s);
         const vol = win === "l7" ? p.l7_vol : (win === "l15" ? p.l15_vol : p.l30_vol);
         if (!s || !vol || !(s[0] >= 1) || !(vol[0] > 0) || sqBase == null) return null;
         const totFga = Math.round(vol[0] * s[0]);
         const efg = s[2] + (0.5 * s[4]) / vol[0];
-        return { fga: totFga, efg, sq: sqBase };
+        return { fga: totFga, efg, fg: s[2], sq: sqBase };
       };
 
       let rows = DATA.players.map(p => {
@@ -2026,7 +2028,7 @@
         const sm = ws.efg - ws.sq;
         const vsBase = p.sm_26 != null ? sm - p.sm_26 : null;
         const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
-        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _sm: sm, _vsBase: vsBase, _yVal: yVal };
+        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _fg: ws.fg, _sm: sm, _vsBase: vsBase, _yVal: yVal };
       }).filter(Boolean);
 
       if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
@@ -2098,6 +2100,7 @@
           <td class="py-1.5 px-2 text-right">${p._fga}</td>
           <td class="py-1.5 px-2 text-right">${pct(p._sq)}</td>
           <td class="py-1.5 px-2 text-right font-semibold">${pct(p._efg)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p._fg)}</td>
           <td class="py-1.5 px-2 text-right ${smCol}">${fmtDelta(p._sm)}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${fmtDelta(p.sm_26)}</td>
           <td class="py-1.5 px-2 text-right ${vbCol}">${fmtDelta(p._vsBase)}</td>
