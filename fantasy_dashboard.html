@@ -2000,7 +2000,7 @@
         </div>
         <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
           <div class="font-semibold text-amber-400">Data, Defender-Distance &amp; Sample-Size Caveats</div>
-          <div>• <strong>Position / Rim Bias in Open%:</strong> Raw <code>Open% (4+ft)</code> is unadjusted for shot location. Rim finishers live in <code>0–4 ft</code> paint traffic (low <code>Open%</code>), while perimeter/relocation shooters naturally get more <code>4+ ft</code> space (e.g., Steph Curry at <code>~58%</code> Open% despite heavy attention). In <code>Combined xeFG%</code>, <code>contest_adj</code> separates 2PT vs. 3PT splits, though not rim vs. midrange within 2PT.</div>
+          <div>• <strong>Position / Rim Bias in Open% (Factored into Combined xeFG%):</strong> Raw <code>Open% (4+ft)</code> is unadjusted for shot location (rim finishers live in <code>0–4 ft</code> paint traffic while perimeter shooters get more <code>4+ ft</code> space). To make <code>Combined xeFG%</code> and <code>Contest Δ</code> reflect <em>relative</em> defensive attention, we subtract each player's expected <code>contest_logit</code> given their <code>Rim% / Mid% / 3P%</code> mix (hover <code>Open%</code> to see <code>Rel Open%</code> vs. shot profile).</div>
           <div>• <strong>Release-Point Measurement:</strong> NBA tracking measures closest-defender distance <em>at shot release</em>, not defender speed or trailing coverage. Off-screen relocation 3s and deep pull-ups often register as <code>4–6 ft (Open)</code> even when a defender is chasing hard—<code>ShotChart+Action</code> partially captures this via <code>ACTION_TYPE</code> and distance.</div>
           <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
           <div>• <strong>Time Windows (L7 / L15 / L30):</strong> Only <code>Actual eFG%</code> updates to the selected window (via ESPN splits); <code>xeFG%</code> remains the season-to-date shot-diet baseline.</div>
@@ -2396,7 +2396,8 @@
         const defBucketMid = hasDefCols && !sqCompact
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
           : "";
-        const c3 = useScComb || useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
+        const relOpTip = p.rel_open_pct != null ? `Rel Open% vs shot profile: ${p.rel_open_pct >= 0 ? "+" : ""}${(p.rel_open_pct * 100).toFixed(1)}%` : "";
+        const c3 = useScComb || useComb ? fmtDelta(p.rel_contest_adj ?? p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
         const extraCols = showLocExtra
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
           : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
@@ -2427,7 +2428,7 @@
           ${dietTd}
           ${openDeltaTd}
           <td class="py-1.5 px-2 text-right ${vbCol}">${fmtArrow(p._vsBase, thresh)}</td>
-          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]" title="${openTip}">${c1}${openArrow}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]" title="${[openTip, relOpTip].filter(Boolean).join(" | ")}">${c1}${openArrow}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
           ${defBucketMid}
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>

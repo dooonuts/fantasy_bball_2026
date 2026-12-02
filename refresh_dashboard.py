@@ -1288,6 +1288,8 @@ def build_and_inject(write_outputs=True):
     if os.path.exists(def_shots_path):
         sq_updated["def"] = datetime.datetime.fromtimestamp(os.path.getmtime(def_shots_path)).strftime("%Y-%m-%d %H:%M")
         def_27 = parse_defender_shots(def_shots_path)
+        # First pass: attach raw defender-distance and ShotChart+Action fields
+        def_ctx = {}
         for p in players_out:
             key = norm_name(p["name"])
             cur = def_27.get(key)
@@ -1295,20 +1297,14 @@ def build_and_inject(write_outputs=True):
                 continue
             def_sq, base_2p3p, contest_adj = cur["def_sq"], cur["base_2p3p"], cur["contest_adj"]
             p.update({k: cur[k] for k in ("def_sq", "def_efg", "def_sm", "def_fga", "open_pct", "tight_pct", "d02_pct", "d24_pct", "d46_pct", "d6p_pct", "contest_adj")})
+            contest_logit = _logit_prob(def_sq) - _logit_prob(base_2p3p)
+            def_ctx[key] = (def_sq, base_2p3p, contest_adj, contest_logit)
             prev_d = def_26.get(key)
             if prev_d and prev_d["def_fga"] >= 50:
                 p["open_pct_26"] = prev_d["open_pct"]
                 p["tight_pct_26"] = prev_d["tight_pct"]
                 p["def_sq_26"] = prev_d["def_sq"]
                 p["def_sm_26"] = prev_d["def_sm"]
-            if p.get("sq") is not None and p.get("efg") is not None:
-                comb_logit = _logit_prob(p["sq"]) + (_logit_prob(def_sq) - _logit_prob(base_2p3p))
-                comb_sq = round(1.0 / (1.0 + math.exp(-comb_logit)), 4)
-                comb_sq_lin = round(p["sq"] + contest_adj, 4)
-                p["comb_sq"] = comb_sq
-                p["comb_sm"] = round(p["efg"] - comb_sq, 4)
-                p["comb_sq_lin"] = comb_sq_lin
-                p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
             scp = sc_by_name.get(key)
             if scp:
                 p["sc_sq"] = scp["sq"]
@@ -1318,7 +1314,76 @@ def build_and_inject(write_outputs=True):
                 if "sm_26" in scp:
                     p["sc_sq_26"] = scp["sq_26"]
                     p["sc_sm_26"] = scp["sm_26"]
-                sc_comb_logit = _logit_prob(scp["sq"]) + (_logit_prob(def_sq) - _logit_prob(base_2p3p))
+
+        # Fit FGA-weighted OLS on (1, rim_pct, mid_pct) to strip positional/shot-profile bias
+        # from contest_logit, contest_adj, and open_pct so combined xeFG% reflects relative attention.
+        def _fit_ols_3(rows_3, y_vals, weights):
+            """Solve 3x3 weighted least squares for [1, rim_pct, mid_pct]."""
+            A = [[0.0] * 3 for _ in range(3)]
+            b = [0.0] * 3
+            for x, y, w in zip(rows_3, y_vals, weights):
+                for i in range(3):
+                    b[i] += w * x[i] * y
+                    for j in range(3):
+                        A[i][j] += w * x[i] * x[j]
+            # Gaussian elimination with partial pivoting
+            M = [A[i][:] + [b[i]] for i in range(3)]
+            for col in range(3):
+                piv = max(range(col, 3), key=lambda r: abs(M[r][col]))
+                M[col], M[piv] = M[piv], M[col]
+                if abs(M[col][col]) < 1e-12:
+                    return [0.0, 0.0, 0.0]
+                for r in range(col + 1, 3):
+                    fac = M[r][col] / M[col][col]
+                    for c in range(col, 4):
+                        M[r][c] -= fac * M[col][c]
+            beta = [0.0] * 3
+            for i in range(2, -1, -1):
+                beta[i] = (M[i][3] - sum(M[i][j] * beta[j] for j in range(i + 1, 3))) / M[i][i]
+            return beta
+
+        fit_x, fit_w, fit_cl, fit_ca, fit_op = [], [], [], [], []
+        for p in players_out:
+            key = norm_name(p["name"])
+            if key in def_ctx and p.get("def_fga", 0) >= 50 and p.get("rim_pct") is not None and p.get("mid_pct") is not None:
+                _, _, cadj, clogit = def_ctx[key]
+                fit_x.append([1.0, float(p["rim_pct"]), float(p["mid_pct"])])
+                fit_w.append(float(p["def_fga"]))
+                fit_cl.append(clogit)
+                fit_ca.append(cadj)
+                fit_op.append(float(p["open_pct"]))
+        if len(fit_x) >= 20:
+            beta_cl = _fit_ols_3(fit_x, fit_cl, fit_w)
+            beta_ca = _fit_ols_3(fit_x, fit_ca, fit_w)
+            beta_op = _fit_ols_3(fit_x, fit_op, fit_w)
+        else:
+            beta_cl = beta_ca = beta_op = [0.0, 0.0, 0.0]
+
+        for p in players_out:
+            key = norm_name(p["name"])
+            if key not in def_ctx:
+                continue
+            def_sq, base_2p3p, contest_adj, contest_logit = def_ctx[key]
+            if len(fit_x) >= 20 and p.get("rim_pct") is not None and p.get("mid_pct") is not None:
+                xv = [1.0, float(p["rim_pct"]), float(p["mid_pct"])]
+                rel_logit = contest_logit - sum(beta_cl[i] * xv[i] for i in range(3))
+                rel_cadj = contest_adj - sum(beta_ca[i] * xv[i] for i in range(3))
+                p["rel_contest_adj"] = round(rel_cadj, 4)
+                p["rel_open_pct"] = round(float(p["open_pct"]) - sum(beta_op[i] * xv[i] for i in range(3)), 3)
+            else:
+                rel_logit = contest_logit
+                rel_cadj = contest_adj
+            if p.get("sq") is not None and p.get("efg") is not None:
+                comb_logit = _logit_prob(p["sq"]) + rel_logit
+                comb_sq = round(1.0 / (1.0 + math.exp(-comb_logit)), 4)
+                comb_sq_lin = round(p["sq"] + rel_cadj, 4)
+                p["comb_sq"] = comb_sq
+                p["comb_sm"] = round(p["efg"] - comb_sq, 4)
+                p["comb_sq_lin"] = comb_sq_lin
+                p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
+            scp = sc_by_name.get(key)
+            if scp:
+                sc_comb_logit = _logit_prob(scp["sq"]) + rel_logit
                 p["comb_sc_sq"] = round(1.0 / (1.0 + math.exp(-sc_comb_logit)), 4)
                 p["comb_sc_sm"] = round(scp["efg"] - p["comb_sc_sq"], 4)
 
