@@ -1281,6 +1281,7 @@
               </select>
               <select id="sq-sort" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
                 <option value="buy">Buy-Low (Lowest SM)</option>
+                <option value="buy_fit">Buy-Low vs Fitted Curve</option>
                 <option value="buy_base">Buy-Low vs 25–26 Baseline</option>
                 <option value="hot">Hot Shot-Making (Highest SM)</option>
                 <option value="sq">Best Shot Quality (xeFG%)</option>
@@ -1305,6 +1306,10 @@
               <span>±Band</span>
             </label>
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-fit" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>Fit Curve</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
               <input id="sq-show-labels" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
               <span>Labels</span>
             </label>
@@ -1319,6 +1324,7 @@
           </div>
           <div id="sq-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <canvas id="sq-canvas" class="w-full cursor-pointer" style="height:380px"></canvas>
+          <div id="sq-fit-eq" class="text-[11px] text-[var(--muted-foreground)] font-mono"></div>
           <div id="sq-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[420px] overflow-y-auto">
@@ -1910,7 +1916,7 @@
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
       setVal("sq-source", "comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
       setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-search", "");
-      setChk("sq-show-band", true); setChk("sq-show-labels", true);
+      setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true);
       renderShotQuality();
     }
     function populateSqChips() {
@@ -1941,6 +1947,7 @@
       const thresh = threshPct / 100;
       const searchQ = (document.getElementById("sq-search")?.value || "").trim().toLowerCase();
       const showBand = document.getElementById("sq-show-band")?.checked !== false;
+      const showFit = document.getElementById("sq-show-fit")?.checked !== false;
       const showLabels = document.getElementById("sq-show-labels")?.checked !== false;
       const minFgaVal = document.getElementById("sq-minfga-val"); if (minFgaVal) minFgaVal.textContent = String(minFga);
       const threshVal = document.getElementById("sq-thresh-val"); if (threshVal) threshVal.textContent = `${threshPct.toFixed(1)}%`;
@@ -2006,7 +2013,33 @@
       else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
       if (searchQ) rows = rows.filter(p => p.name.toLowerCase().includes(searchQ) || p.team.toLowerCase().includes(searchQ));
 
+      // Fit FGA-weighted OLS: eFG% = a + b * xeFG% (and SM = a + (b - 1) * xeFG%)
+      let fitA = 0, fitB = 1, fitR2 = 0, hasFit = false;
+      if (rows.length >= 3) {
+        let sumW = 0, sumWX = 0, sumWY = 0;
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); sumW += w; sumWX += w * p._sq; sumWY += w * p._efg; });
+        const mx = sumWX / sumW, my = sumWY / sumW;
+        let num = 0, den = 0, sst = 0;
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); num += w * (p._sq - mx) * (p._efg - my); den += w * (p._sq - mx) ** 2; sst += w * (p._efg - my) ** 2; });
+        if (den > 1e-9) {
+          fitB = num / den;
+          fitA = my - fitB * mx;
+          const sse = rows.reduce((acc, p) => acc + Math.max(1, p._fga || 1) * (p._efg - (fitA + fitB * p._sq)) ** 2, 0);
+          fitR2 = sst > 1e-9 ? Math.max(0, 1 - sse / sst) : 0;
+          hasFit = true;
+        }
+      }
+      rows.forEach(p => { p._fitRes = hasFit ? (p._efg - (fitA + fitB * p._sq)) : p._sm; });
+
+      const fitEqEl = document.getElementById("sq-fit-eq");
+      if (fitEqEl) {
+        fitEqEl.textContent = hasFit
+          ? `WLS Fit (n=${rows.length}): Actual eFG% = ${fitA >= 0 ? "" : "−"}${Math.abs(fitA).toFixed(3)} ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)} × xeFG%  (R² = ${fitR2.toFixed(3)} · SM slope = ${(fitB - 1).toFixed(3)})`
+          : "";
+      }
+
       rows.sort((a, b) => {
+        if (sortBy === "buy_fit") return a._fitRes - b._fitRes;
         if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
         if (sortBy === "hot") return b._sm - a._sm;
         if (sortBy === "sq") return b._sq - a._sq;
@@ -2100,6 +2133,14 @@
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.75;
       ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
       ctx.restore();
+      if (showFit && hasFit) {
+        const fitSm = x => (fitA + fitB * x) - x;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b); ctx.clip();
+        ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.moveTo(xMap(minX), yMap(fitSm(minX))); ctx.lineTo(xMap(maxX), yMap(fitSm(maxX))); ctx.stroke();
+        ctx.restore();
+      }
 
       sqHits = [];
       const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
