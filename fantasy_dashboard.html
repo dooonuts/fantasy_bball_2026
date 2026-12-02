@@ -1891,17 +1891,40 @@
     function openSqInfoModal() {
       const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
       if (!modal || !body) return;
+      const mathBox = expr => `<div style="font-family:'Georgia','Times New Roman',serif;font-size:13px;line-height:1.6" class="my-1.5 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] overflow-x-auto">${expr}</div>`;
+      const frac = (num, den) => `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 4px;font-size:12px;line-height:1.25"><span style="border-bottom:1px solid currentColor;padding:0 4px 2px">${num}</span><span style="padding:2px 4px 0">${den}</span></span>`;
+      const v = (sym, sub = "") => `<i>${sym}</i>${sub ? `<sub style="font-size:10px">${sub}</sub>` : ""}`;
       body.innerHTML = `<div class="space-y-3 text-xs text-[var(--muted-foreground)]">
         <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
           <h3 class="text-sm font-bold text-[var(--foreground)]">How Shot Quality &amp; Shot Making Are Calculated</h3>
           <button type="button" onclick="closePlayerModal()" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]">Close</button>
         </div>
-        <div><strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (<code>lg_2PT_b</code>) and 3PT eFG% (<code>1.5 × lg_3PT_b</code>), then weight by the player's own shot diet:<br><code class="text-[var(--foreground)]">def_sq = Σ(FG2A_b · lg_2PT_b + FG3A_b · lg_3eFG_b) / Σ(FG2A_b + FG3A_b)</code></div>
-        <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code>.</div>
-        <div><strong class="text-[var(--foreground)]">3. Combined (Log-Odds &amp; Linear):</strong><br>• <em>Log-Odds (default):</em> <code class="text-[var(--foreground)]">logit(comb_sq) = logit(loc_sq) + (logit(def_sq) − logit(base_2p3p))</code>, mapped back via sigmoid <code>1/(1+e⁻ᶻ)</code> to bound extreme rim/perimeter shooters.<br>• <em>Linear:</em> <code class="text-[var(--foreground)]">comb_sq_lin = loc_sq + (def_sq − base_2p3p)</code>.</div>
-        <div><strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong> <code class="text-[var(--foreground)]">eFG% = FG% + (0.5 × 3PM) / FGA</code> (computed per window for Season/L30/L15/L7). <code class="text-[var(--foreground)]">Shot Making = Actual eFG% − xeFG%</code>.</div>
-        <div><strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> <code class="text-[var(--foreground)]">vs Base = SM_window − SM_25–26</code> adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low.</div>
-        <div><strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits <code>Actual eFG% = α + β · xeFG%</code> weighted by FGA across the filtered player pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual <code>Actual eFG% − (α + β · xeFG%)</code>.</div>
+        <div>
+          <strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (${v("lg2PT", "b")}) and 3PT eFG% (1.5 × ${v("lg3PT", "b")}), weighted by each player's own 2PA/3PA in each bucket:
+          ${mathBox(`${v("def_sq")} = ${frac(`∑<sub>b</sub> ( ${v("FG2A", "b")} · ${v("lg2PT", "b")} + ${v("FG3A", "b")} · ${v("lg3eFG", "b")} )`, `∑<sub>b</sub> ( ${v("FG2A", "b")} + ${v("FG3A", "b")} )`)}`)}
+        </div>
+        <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code> (${v("loc_sq")}).</div>
+        <div>
+          <strong class="text-[var(--foreground)]">3. Combined (Log-Odds &amp; Linear):</strong> Let ${v("base", "2p3p")} be the player's 2P/3P-only league baseline (removing 2P/3P double-counting):
+          ${mathBox(`<div><strong>Log-Odds (default):</strong> &nbsp; logit(${v("comb_sq")}) = logit(${v("loc_sq")}) + [ logit(${v("def_sq")}) − logit(${v("base", "2p3p")}) ], &nbsp; ${v("comb_sq")} = ${frac("1", `1 + e<sup>−z</sup>`)}</div><div class="mt-1"><strong>Linear:</strong> &nbsp; ${v("comb_sq,lin")} = ${v("loc_sq")} + ( ${v("def_sq")} − ${v("base", "2p3p")} )</div>`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong>
+          ${mathBox(`${v("eFG%")} = ${v("FG%")} + ${frac(`0.5 × ${v("3PM")}`, v("FGA"))}, &nbsp;&nbsp;&nbsp; ${v("SM")} = ${v("eFG%")} − ${v("xeFG%")}`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> Adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low:
+          ${mathBox(`${v("Δ", "vs Base")} = ${v("SM", "window")} − ${v("SM", "25–26")}`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits ${v("y")} = <i>α</i> + <i>β</i>·${v("xeFG%")} weighted by FGA across the filtered pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual ${v("y")} − (<i>α</i> + <i>β</i>·${v("xeFG%")}).
+        </div>
+        <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
+          <div class="font-semibold text-amber-400">Data &amp; Sample-Size Caveats</div>
+          <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
+          <div>• <strong>Time Windows (L7 / L15 / L30):</strong> Only <code>Actual eFG%</code> updates to the selected window (via ESPN splits); <code>xeFG%</code> remains the season-to-date shot-diet baseline.</div>
+          <div>• <strong>Small-Sample Noise:</strong> Single-game and small-sample shooting variance is high—use <code>Min FGA ≥ 100–150</code> for reliable Buy-Low / Sell-High signals.</div>
+        </div>
       </div>`;
       modal.classList.remove("hidden");
     }
