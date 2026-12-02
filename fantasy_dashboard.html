@@ -1900,6 +1900,7 @@
       modal.classList.remove("hidden");
     }
     let sqHits = [];
+    let sqLineMeta = null;
     let sqSelectedTids = new Set();
     let sqChipsReady = false;
     let sqCompact = true;
@@ -2155,6 +2156,14 @@
         ctx.beginPath(); ctx.moveTo(xMap(minX), yMap(fitSm(minX))); ctx.lineTo(xMap(maxX), yMap(fitSm(maxX))); ctx.stroke();
         ctx.restore();
       }
+      sqLineMeta = {
+        pad, w, h, yZero: yMap(0), threshPct, hasFit: showFit && hasFit,
+        fitEq: hasFit ? `Actual eFG% = ${fitA.toFixed(3)} + ${fitB.toFixed(3)}×xeFG% (R²=${fitR2.toFixed(3)})` : "",
+        fitYAtX: mx => {
+          const xVal = minX + ((mx - pad.l) / (w - pad.l - pad.r)) * spanX;
+          return yMap((fitA + fitB * xVal) - xVal);
+        }
+      };
 
       sqHits = [];
       const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
@@ -2180,9 +2189,23 @@
       const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
       let best = null, bd = 16;
       for (const h of sqHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
-      document.getElementById("sq-tip").textContent = best
-        ? `${best.p.name} (${best.p.team}) | FGA=${best.p._fga} · xeFG=${(best.p._sq*100).toFixed(1)}% · Actual eFG=${(best.p._efg*100).toFixed(1)}% · SM=${best.p._sm>=0?"+":""}${(best.p._sm*100).toFixed(1)}%${best.p.open_pct!=null?` · Open ${(best.p.open_pct*100).toFixed(0)}% / Tight ${(best.p.tight_pct*100).toFixed(0)}%`:""}`
-        : "";
+      if (best) {
+        document.getElementById("sq-tip").textContent = `${best.p.name} (${best.p.team}) | FGA=${best.p._fga} · xeFG=${(best.p._sq*100).toFixed(1)}% · Actual eFG=${(best.p._efg*100).toFixed(1)}% · SM=${best.p._sm>=0?"+":""}${(best.p._sm*100).toFixed(1)}%${best.p.open_pct!=null?` · Open ${(best.p.open_pct*100).toFixed(0)}% / Tight ${(best.p.tight_pct*100).toFixed(0)}%`:""}`;
+        return;
+      }
+      if (sqLineMeta && mx >= sqLineMeta.pad.l && mx <= sqLineMeta.w - sqLineMeta.pad.r) {
+        const dPurp = sqLineMeta.hasFit ? Math.abs(my - sqLineMeta.fitYAtX(mx)) : 999;
+        const dOrg = Math.abs(my - sqLineMeta.yZero);
+        if (dPurp <= 10 && dPurp <= dOrg) {
+          document.getElementById("sq-tip").textContent = `Purple Line (WLS Fit): FGA-weighted NBA trend (${sqLineMeta.fitEq}) — shows expected Shot Making given defenses guard elite shooters tighter.`;
+          return;
+        }
+        if (dOrg <= 10) {
+          document.getElementById("sq-tip").textContent = `Orange Dashed Line (0%): Actual eFG% = Expected xeFG% (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low, above = Hot SM).`;
+          return;
+        }
+      }
+      document.getElementById("sq-tip").textContent = "";
     });
     document.getElementById("sq-canvas")?.addEventListener("click", e => {
       const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
