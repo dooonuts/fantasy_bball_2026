@@ -1250,12 +1250,14 @@ def build_and_inject(write_outputs=True):
             if not ent:
                 continue
             tot_a = tot_efgm = exp_efgm = open_a = tight_a = tot_2a = tot_3a = 0.0
+            b_fga = {b: 0.0 for b in buckets}
             for b, (fga, fgm, fg2a, fg2m, fg3a, fg3m) in ent.items():
                 tot_a += fga
                 tot_2a += fg2a
                 tot_3a += fg3a
                 tot_efgm += fg2m + 1.5 * fg3m
                 exp_efgm += fg2a * lg_2m[b] + fg3a * lg_3a[b]
+                b_fga[b] = fga
                 if b.startswith("4-6") or b.startswith("6+"):
                     open_a += fga
                 else:
@@ -1271,6 +1273,10 @@ def build_and_inject(write_outputs=True):
                 p["def_fga"] = int(round(tot_a))
                 p["open_pct"] = round(open_a / tot_a, 3)
                 p["tight_pct"] = round(tight_a / tot_a, 3)
+                p["d02_pct"] = round(b_fga["0-2 Feet - Very Tight"] / tot_a, 3)
+                p["d24_pct"] = round(b_fga["2-4 Feet - Tight"] / tot_a, 3)
+                p["d46_pct"] = round(b_fga["4-6 Feet - Open"] / tot_a, 3)
+                p["d6p_pct"] = round(b_fga["6+ Feet - Wide Open"] / tot_a, 3)
                 p["contest_adj"] = contest_adj
                 if p.get("sq") is not None and p.get("efg") is not None:
                     p["comb_sq"] = round(p["sq"] + contest_adj, 4)

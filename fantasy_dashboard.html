@@ -1967,11 +1967,12 @@
           <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) ⓘ</th>
           <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM ⓘ</th>
           <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) ⓘ</th>
-          <th class="py-2 px-2 text-right">${hasDefCols ? "Open% (4+ft)" : "Rim%"}</th>
-          <th class="py-2 px-2 text-right">${hasDefCols ? "Tight% (<4ft)" : "Mid%"}</th>
+          <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
+          <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
+          ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
           <th class="py-2 px-2 text-right">${useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
           ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
-          ${showDefExtra ? `<th class="py-2 px-2 text-right">Open% (4+ft)</th><th class="py-2 px-2 text-right">Tight% (<4ft)</th>` : ""}
+          ${showDefExtra ? `<th class="py-2 px-2 text-right">0–2ft%</th><th class="py-2 px-2 text-right">2–4ft%</th><th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
           <th class="py-2 px-3 text-center font-sans">Signal</th>
         </tr>`;
       }
@@ -2059,12 +2060,15 @@
             ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-semibold">Hot SM</span>`
             : `<span class="text-[var(--muted-foreground)] text-[10px]">On-Pace</span>`);
         const isHi = sqSelectedTids.has(p.tid);
-        const c1 = hasDefCols ? pct(p.open_pct) : pct(p.rim_pct || 0);
-        const c2 = hasDefCols ? pct(p.tight_pct) : pct(p.mid_pct || 0);
+        const c1 = hasDefCols ? (sqCompact ? pct(p.open_pct) : pct(p.d02_pct)) : pct(p.rim_pct || 0);
+        const c2 = hasDefCols ? (sqCompact ? pct(p.tight_pct) : pct(p.d24_pct)) : pct(p.mid_pct || 0);
+        const defBucketMid = hasDefCols && !sqCompact
+          ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
+          : "";
         const c3 = useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
         const extraCols = showLocExtra
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
-          : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.open_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.tight_pct)}</td>` : "");
+          : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
         return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isHi ? "bg-emerald-500/5" : ""}">
           <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
           <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isHi ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
@@ -2077,6 +2081,7 @@
           <td class="py-1.5 px-2 text-right ${vbCol}">${fmtDelta(p._vsBase)}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c1}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
+          ${defBucketMid}
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>
           ${extraCols}
           <td class="py-1.5 px-3 text-center font-sans">${sig}</td>
