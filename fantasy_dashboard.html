@@ -976,6 +976,8 @@
             class="px-3 py-1.5 rounded-md font-medium transition">Advanced Metrics</button>
           <button onclick="setOppsSubTab('sq')" id="opps-st-sq"
             class="px-3 py-1.5 rounded-md font-medium transition">Shot Quality</button>
+          <button onclick="setOppsSubTab('yoy')" id="opps-st-yoy"
+            class="px-3 py-1.5 rounded-md font-medium transition">YoY Defense &amp; Diet</button>
         </div>
       </div>
 
@@ -1347,6 +1349,62 @@
               </tr>
             </thead>
             <tbody id="sq-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="opps-panel-yoy" class="hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold">Year-over-Year Defense &amp; Shot Diet Shifts (2025–26 → 2026–27)</h2>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Shows only players with 2025–26 tracking &amp; shot-chart data. Compares how tightly defenses guard them (Open% Δ) vs. how their shot difficulty shifted (ShotChart+Action xeFG% Δ).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="yoy-filter" onchange="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                <option value="all">All Returning Players</option>
+                <option value="ddt">My Team (DDT)</option>
+                <option value="fa">Free Agents</option>
+                <option value="ros">Rostered Only</option>
+              </select>
+              <select id="yoy-sort" onchange="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                <option value="tighter">Guarded Tighter (Lowest Open% Δ)</option>
+                <option value="opener">More Open Looks (Highest Open% Δ)</option>
+                <option value="harder">Harder Shot Diet (Lowest xeFG% Δ)</option>
+                <option value="easier">Easier Shot Diet (Highest xeFG% Δ)</option>
+                <option value="sm_drop">Biggest SM Drop (vs 25–26)</option>
+              </select>
+              <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
+                <span>Min FGA: <strong id="yoy-minfga-val" class="text-[var(--foreground)] font-mono">100</strong></span>
+                <input id="yoy-minfga" type="range" min="20" max="250" step="10" value="100" oninput="renderYoyDefenseDiet()" class="w-24 accent-[var(--primary)]" />
+              </label>
+              <input id="yoy-search" type="text" placeholder="Filter player..." oninput="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
+            </div>
+          </div>
+          <canvas id="yoy-canvas" class="w-full cursor-pointer" style="height:360px"></canvas>
+          <div id="yoy-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[540px] overflow-y-auto">
+          <table class="w-full text-xs border-collapse font-mono">
+            <thead class="sticky top-0 bg-[var(--card)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="py-2 px-3 text-left">#</th>
+                <th class="py-2 px-3 text-left font-sans">Player</th>
+                <th class="py-2 px-2 text-left">Team</th>
+                <th class="py-2 px-2 text-right">FGA</th>
+                <th class="py-2 px-2 text-right">25–26 xeFG%</th>
+                <th class="py-2 px-2 text-right">26–27 xeFG%</th>
+                <th class="py-2 px-2 text-right">Diet Δ</th>
+                <th class="py-2 px-2 text-right">25–26 Open%</th>
+                <th class="py-2 px-2 text-right">26–27 Open%</th>
+                <th class="py-2 px-2 text-right">Open% Δ</th>
+                <th class="py-2 px-2 text-right">25–26 SM</th>
+                <th class="py-2 px-2 text-right">26–27 SM</th>
+                <th class="py-2 px-2 text-right">SM Δ</th>
+                <th class="py-2 px-3 text-center font-sans">Profile</th>
+              </tr>
+            </thead>
+            <tbody id="yoy-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -1877,7 +1935,7 @@
     let oppsSubTab = "rel";
     function setOppsSubTab(st) {
       oppsSubTab = st;
-      ["rel", "waiver", "luck", "matrix", "allplay", "adv", "sq"].forEach(k => {
+      ["rel", "waiver", "luck", "matrix", "allplay", "adv", "sq", "yoy"].forEach(k => {
         const p = document.getElementById("opps-panel-" + k);
         const b = document.getElementById("opps-st-" + k);
         if (p) p.classList.toggle("hidden", k !== st);
@@ -1888,6 +1946,7 @@
         }
       });
       if (st === "sq") renderShotQuality();
+      if (st === "yoy") renderYoyDefenseDiet();
     }
 
     function openSqInfoModal() {
@@ -1921,6 +1980,12 @@
         <div>
           <strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits ${v("y")} = <i>α</i> + <i>β</i>·${v("xeFG%")} weighted by FGA across the filtered pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual ${v("y")} − (<i>α</i> + <i>β</i>·${v("xeFG%")}).
         </div>
+        <div class="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2.5 space-y-1 text-[11px]">
+          <div class="font-semibold text-sky-400">7. Year-over-Year Stability (25–26 → 26–27, 100+ FGA)</div>
+          <div>• <strong>Sticky Role/Gravity Traits:</strong> <code>ShotChart+Action xeFG%</code> (<code>r = 0.885</code>) and <code>Open% (4+ft)</code> (<code>r = 0.878</code>) are highly stable year-to-year (vs. PBPStats <code>loc_sq r = 0.794</code>). Shifts here reflect real defensive attention or role changes.</div>
+          <div>• <strong>Noisier Shooting Efficiency:</strong> <code>Shot Making (SM)</code> (<code>r = 0.445</code>) and <code>Actual eFG%</code> (<code>r = 0.437</code>) regress much faster toward a player's baseline.</div>
+          <div>• <strong>Defender-Distance Gradient:</strong> League-wide eFG% climbs ~9% from <code>0–2 ft</code> (<code>~48.7–49.8%</code>) to <code>6+ ft</code> (<code>~57.7–58.8%</code>) in both seasons.</div>
+        </div>
         <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
           <div class="font-semibold text-amber-400">Data &amp; Sample-Size Caveats</div>
           <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
@@ -1930,6 +1995,152 @@
       </div>`;
       modal.classList.remove("hidden");
     }
+
+    let yoyHits = [];
+    function renderYoyDefenseDiet() {
+      const tbody = document.getElementById("yoy-tbody");
+      const canvas = document.getElementById("yoy-canvas");
+      if (!tbody) return;
+      const filt = document.getElementById("yoy-filter")?.value || "all";
+      const sortBy = document.getElementById("yoy-sort")?.value || "tighter";
+      const minFga = Number(document.getElementById("yoy-minfga")?.value ?? 100);
+      const q = (document.getElementById("yoy-search")?.value || "").trim().toLowerCase();
+      const mfEl = document.getElementById("yoy-minfga-val"); if (mfEl) mfEl.textContent = String(minFga);
+
+      // Strictly keep only players who have 2025-26 data (returning players)
+      let rows = DATA.players.map(p => {
+        const sq26 = p.sc_sq_26 ?? p.sq_26, sq27 = p.sc_sq ?? p.sq;
+        const sm26 = p.sc_sm_26 ?? p.sm_26, sm27 = p.sc_sm ?? p.sm;
+        const fga = p.sc_fga ?? p.sq_fga ?? 0;
+        if (sq26 == null || sq27 == null || p.open_pct_26 == null || p.open_pct == null || fga < minFga) return null;
+        return {
+          ...p, _fga: fga, _sq26: sq26, _sq27: sq27, _dietD: sq27 - sq26,
+          _openD: p.open_pct - p.open_pct_26, _sm26: sm26, _sm27: sm27,
+          _smD: (sm26 != null && sm27 != null) ? (sm27 - sm26) : null,
+        };
+      }).filter(Boolean);
+
+      if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
+      else if (filt === "fa") rows = rows.filter(p => p.tid === 0);
+      else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
+      if (q) rows = rows.filter(p => p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q));
+
+      rows.sort((a, b) => {
+        if (sortBy === "opener") return b._openD - a._openD;
+        if (sortBy === "harder") return a._dietD - b._dietD;
+        if (sortBy === "easier") return b._dietD - a._dietD;
+        if (sortBy === "sm_drop") return (a._smD ?? 99) - (b._smD ?? 99);
+        return a._openD - b._openD;
+      });
+
+      const pct = v => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
+      const fArr = (v, cut) => v == null ? "—" : `${v >= cut ? "↑ " : (v <= -cut ? "↓ " : "→ ")}${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+      tbody.innerHTML = rows.map((p, i) => {
+        const dCol = p._dietD <= -0.015 ? "text-amber-400 font-semibold" : (p._dietD >= 0.015 ? "text-emerald-400 font-semibold" : "text-[var(--muted-foreground)]");
+        const oCol = p._openD <= -0.03 ? "text-amber-400 font-semibold" : (p._openD >= 0.03 ? "text-emerald-400 font-semibold" : "text-[var(--muted-foreground)]");
+        const sCol = p._smD == null ? "text-[var(--muted-foreground)]" : (p._smD <= -0.04 ? "text-amber-400 font-semibold" : (p._smD >= 0.04 ? "text-emerald-400 font-semibold" : "text-[var(--muted-foreground)]"));
+        let tag = `<span class="text-[var(--muted-foreground)] text-[10px]">Steady</span>`;
+        if (p._openD <= -0.03 && p._dietD <= -0.015) tag = `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-semibold">More Attention</span>`;
+        else if (p._openD >= 0.03 && p._dietD >= 0.015) tag = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-semibold">Freed Up</span>`;
+        else if (p._openD <= -0.04) tag = `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px]">Tighter Def</span>`;
+        else if (p._openD >= 0.04) tag = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">More Open</span>`;
+        else if (p._dietD <= -0.02) tag = `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px]">Tougher Diet</span>`;
+        else if (p._dietD >= 0.02) tag = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">Easier Diet</span>`;
+        const isDDT = p.tid === myTeamId;
+        return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isDDT ? "bg-emerald-500/5" : ""}">
+          <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
+          <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isDDT ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
+          <td class="py-1.5 px-2 ${p.tid === 0 ? "text-sky-400" : "text-[var(--muted-foreground)]"}">${escHtml(p.team)}</td>
+          <td class="py-1.5 px-2 text-right">${p._fga}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p._sq26)}</td>
+          <td class="py-1.5 px-2 text-right">${pct(p._sq27)}</td>
+          <td class="py-1.5 px-2 text-right ${dCol}">${fArr(p._dietD, 0.015)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.open_pct_26)}</td>
+          <td class="py-1.5 px-2 text-right">${pct(p.open_pct)}</td>
+          <td class="py-1.5 px-2 text-right ${oCol}">${fArr(p._openD, 0.03)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${p._sm26 != null ? `${p._sm26 >= 0 ? "+" : ""}${pct(p._sm26)}` : "—"}</td>
+          <td class="py-1.5 px-2 text-right">${p._sm27 != null ? `${p._sm27 >= 0 ? "+" : ""}${pct(p._sm27)}` : "—"}</td>
+          <td class="py-1.5 px-2 text-right ${sCol}">${fArr(p._smD, 0.04)}</td>
+          <td class="py-1.5 px-3 text-center font-sans">${tag}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="14" class="py-6 text-center text-[var(--muted-foreground)] font-sans">No returning players match this filter.</td></tr>`;
+
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1, rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
+      const w = rect.width, h = rect.height, pad = { l: 54, r: 24, t: 18, b: 36 };
+      const cs = getComputedStyle(document.documentElement);
+      const muted = cs.getPropertyValue("--muted-foreground").trim() || "#9ca3af";
+      const border = cs.getPropertyValue("--border").trim() || "#374151";
+      ctx.clearRect(0, 0, w, h);
+      if (!rows.length) return;
+
+      const maxX = Math.max(0.05, Math.min(0.16, Math.max(...rows.map(p => Math.abs(p._dietD))) + 0.01));
+      const maxY = Math.max(0.08, Math.min(0.28, Math.max(...rows.map(p => Math.abs(p._openD))) + 0.02));
+      const xMap = v => pad.l + ((v + maxX) / (2 * maxX)) * (w - pad.l - pad.r);
+      const yMap = v => h - pad.b - ((v + maxY) / (2 * maxY)) * (h - pad.t - pad.b);
+
+      ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.globalAlpha = 0.4;
+      for (let i = 0; i <= 4; i++) {
+        const vx = -maxX + (2 * maxX * i) / 4, vy = -maxY + (2 * maxY * i) / 4;
+        const gx = xMap(vx), gy = yMap(vy);
+        ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, h - pad.b); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(w - pad.r, gy); ctx.stroke();
+        ctx.fillStyle = muted; ctx.font = "10px monospace"; ctx.globalAlpha = 0.9;
+        ctx.textAlign = "center"; ctx.fillText(`${vx >= 0 ? "+" : ""}${(vx * 100).toFixed(0)}%`, gx, h - pad.b + 14);
+        ctx.textAlign = "right"; ctx.fillText(`${vy >= 0 ? "+" : ""}${(vy * 100).toFixed(0)}%`, pad.l - 6, gy + 3);
+        ctx.globalAlpha = 0.4;
+      }
+      ctx.globalAlpha = 0.75; ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(xMap(0), pad.t); ctx.lineTo(xMap(0), h - pad.b); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+      ctx.fillStyle = muted; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("Shot Diet Δ (26–27 xeFG% − 25–26 xeFG%)", (pad.l + w - pad.r) / 2, h - 6);
+      ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillText("Open% Δ (26–27 − 25–26)", 0, 0); ctx.restore();
+      ctx.font = "10px sans-serif"; ctx.globalAlpha = 0.85;
+      ctx.fillStyle = "#f59e0b"; ctx.textAlign = "left"; ctx.fillText("← Harder shot diet", pad.l + 4, h - pad.b - 6);
+      ctx.fillStyle = "#10b981"; ctx.textAlign = "right"; ctx.fillText("Easier shot diet →", w - pad.r - 4, h - pad.b - 6);
+      ctx.fillStyle = "#10b981"; ctx.textAlign = "left"; ctx.fillText("↑ More open looks (4+ft)", pad.l + 6, pad.t + 12);
+      ctx.fillStyle = "#f59e0b"; ctx.textAlign = "left"; ctx.fillText("↓ Guarded tighter (<4ft)", pad.l + 6, h - pad.b - 19);
+      ctx.globalAlpha = 1;
+
+      yoyHits = [];
+      const ordered = [...rows].sort((a, b) => (a.tid === myTeamId ? 1 : 0) - (b.tid === myTeamId ? 1 : 0));
+      ordered.forEach(p => {
+        const cx = Math.max(pad.l + 4, Math.min(w - pad.r - 4, xMap(p._dietD)));
+        const cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._openD)));
+        const isDDT = p.tid === myTeamId, isFA = p.tid === 0;
+        const col = isDDT ? "#10b981" : (isFA ? "#38bdf8" : "#64748b");
+        yoyHits.push({ x: cx, y: cy, p });
+        ctx.beginPath(); ctx.arc(cx, cy, isDDT ? 5.5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.globalAlpha = isDDT ? 0.95 : (isFA ? 0.65 : 0.4); ctx.fill();
+        ctx.globalAlpha = 1;
+        if (isDDT) {
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.fillStyle = "#10b981"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
+          ctx.fillText(p.name.split(" ").slice(-1)[0], cx + 7, cy + 3);
+        }
+      });
+    }
+    document.getElementById("yoy-canvas")?.addEventListener("mousemove", e => {
+      const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = null, bd = 16;
+      for (const h of yoyHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
+      document.getElementById("yoy-tip").textContent = best
+        ? `${best.p.name} (${best.p.team}) | xeFG%: ${(best.p._sq26*100).toFixed(1)}% → ${(best.p._sq27*100).toFixed(1)}% (${best.p._dietD>=0?"+":""}${(best.p._dietD*100).toFixed(1)}%) · Open%: ${(best.p.open_pct_26*100).toFixed(1)}% → ${(best.p.open_pct*100).toFixed(1)}% (${best.p._openD>=0?"+":""}${(best.p._openD*100).toFixed(1)}%)`
+        : "";
+    });
+    document.getElementById("yoy-canvas")?.addEventListener("click", e => {
+      const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = null, bd = 16;
+      for (const h of yoyHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
+      if (best) openPlayerModal(best.p.name);
+    });
     let sqHits = [];
     let sqLineMeta = null;
     let sqSelectedTids = new Set();
