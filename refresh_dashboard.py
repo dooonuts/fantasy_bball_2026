@@ -1279,8 +1279,16 @@ def build_and_inject(write_outputs=True):
                 p["d6p_pct"] = round(b_fga["6+ Feet - Wide Open"] / tot_a, 3)
                 p["contest_adj"] = contest_adj
                 if p.get("sq") is not None and p.get("efg") is not None:
-                    p["comb_sq"] = round(p["sq"] + contest_adj, 4)
-                    p["comb_sm"] = round(p["efg"] - p["comb_sq"], 4)
+                    def _logit(val):
+                        val = max(0.05, min(0.95, float(val)))
+                        return math.log(val / (1.0 - val))
+                    comb_logit = _logit(p["sq"]) + (_logit(def_sq) - _logit(base_2p3p))
+                    comb_sq = round(1.0 / (1.0 + math.exp(-comb_logit)), 4)
+                    comb_sq_lin = round(p["sq"] + contest_adj, 4)
+                    p["comb_sq"] = comb_sq
+                    p["comb_sm"] = round(p["efg"] - comb_sq, 4)
+                    p["comb_sq_lin"] = comb_sq_lin
+                    p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
 
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),

@@ -1263,7 +1263,8 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
-                <option value="comb" selected>Combined (Loc + Def)</option>
+                <option value="comb" selected>Combined (Log-Odds)</option>
+                <option value="comb_lin">Combined (Linear)</option>
                 <option value="def">Defender Dist (NBA)</option>
                 <option value="loc">Shot Location (PBPStats)</option>
               </select>
@@ -1897,7 +1898,7 @@
         </div>
         <div><strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (<code>lg_2PT_b</code>) and 3PT eFG% (<code>1.5 × lg_3PT_b</code>), then weight by the player's own shot diet:<br><code class="text-[var(--foreground)]">def_sq = Σ(FG2A_b · lg_2PT_b + FG3A_b · lg_3eFG_b) / Σ(FG2A_b + FG3A_b)</code></div>
         <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code>.</div>
-        <div><strong class="text-[var(--foreground)]">3. Combined (Loc + Def):</strong> <code class="text-[var(--foreground)]">comb_sq = loc_sq + (def_sq − base_2p3p)</code> adds the pure defender-contest residual onto shot location without double-counting 2PT/3PT mix.</div>
+        <div><strong class="text-[var(--foreground)]">3. Combined (Log-Odds &amp; Linear):</strong><br>• <em>Log-Odds (default):</em> <code class="text-[var(--foreground)]">logit(comb_sq) = logit(loc_sq) + (logit(def_sq) − logit(base_2p3p))</code>, mapped back via sigmoid <code>1/(1+e⁻ᶻ)</code> to bound extreme rim/perimeter shooters.<br>• <em>Linear:</em> <code class="text-[var(--foreground)]">comb_sq_lin = loc_sq + (def_sq − base_2p3p)</code>.</div>
         <div><strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong> <code class="text-[var(--foreground)]">eFG% = FG% + (0.5 × 3PM) / FGA</code> (computed per window for Season/L30/L15/L7). <code class="text-[var(--foreground)]">Shot Making = Actual eFG% − xeFG%</code>.</div>
         <div><strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> <code class="text-[var(--foreground)]">vs Base = SM_window − SM_25–26</code> adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low.</div>
         <div><strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits <code>Actual eFG% = α + β · xeFG%</code> weighted by FGA across the filtered player pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual <code>Actual eFG% − (α + β · xeFG%)</code>.</div>
@@ -1954,8 +1955,9 @@
       if (!tbody) return;
       populateSqChips();
       const src = document.getElementById("sq-source")?.value || "comb";
-      const useComb = src === "comb" && DATA.players.some(p => p.comb_sq != null);
-      const useDef = (src === "def" || (src === "comb" && !useComb)) && DATA.players.some(p => p.def_sq != null);
+      const useComb = (src === "comb" || src === "comb_lin") && DATA.players.some(p => p.comb_sq != null);
+      const useCombLin = src === "comb_lin" && DATA.players.some(p => p.comb_sq_lin != null);
+      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin") && !useComb)) && DATA.players.some(p => p.def_sq != null);
       const hasDefCols = useComb || useDef;
       const win = document.getElementById("sq-window")?.value || "season";
       const filt = document.getElementById("sq-filter")?.value || "all";
@@ -2006,10 +2008,10 @@
       }
 
       const getWinStats = p => {
-        const sqBase = useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq);
+        const sqBase = useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq));
         if (win === "season") {
           const rawFg = p.act_s ? p.act_s[2] : null;
-          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.comb_sq };
+          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
           return useDef
             ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
             : { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.sq };
@@ -2148,7 +2150,7 @@
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
-      ctx.textAlign = "center"; ctx.fillText(useComb ? "Combined Expected eFG% (Location + Defender)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)"), (pad.l + w - pad.r) / 2, h - 6);
+      ctx.textAlign = "center"; ctx.fillText(useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")), (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
