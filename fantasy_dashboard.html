@@ -1321,6 +1321,10 @@
               <input id="sq-show-labels" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
               <span>Labels</span>
             </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Draw 25-26 → 26-27 Shot Diet arrows on highlighted players">
+              <input id="sq-show-arrows" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>Diet Arrows</span>
+            </label>
           </div>
           <div id="sq-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <canvas id="sq-canvas" class="w-full cursor-pointer" style="height:380px"></canvas>
@@ -1957,7 +1961,7 @@
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
       setVal("sq-source", "sc_comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
       setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-sig-mode", "base"); setVal("sq-search", "");
-      setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true);
+      setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true); setChk("sq-show-arrows", true);
       renderShotQuality();
     }
     function populateSqChips() {
@@ -1997,6 +2001,7 @@
       const showBand = document.getElementById("sq-show-band")?.checked !== false;
       const showFit = document.getElementById("sq-show-fit")?.checked !== false;
       const showLabels = document.getElementById("sq-show-labels")?.checked !== false;
+      const showArrows = document.getElementById("sq-show-arrows")?.checked !== false;
       const minFgaVal = document.getElementById("sq-minfga-val"); if (minFgaVal) minFgaVal.textContent = String(minFga);
       const threshVal = document.getElementById("sq-thresh-val"); if (threshVal) threshVal.textContent = `${threshPct.toFixed(1)}%`;
       const sortBy = document.getElementById("sq-sort")?.value || "buy";
@@ -2230,6 +2235,25 @@
         const isHi = sqSelectedTids.has(p.tid);
         const col = isHi ? (p.tid === 0 ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : (p.tid === 0 ? "#38bdf8" : "#64748b");
         const r = isHi ? 5.5 : 3.4;
+        if (isHi && showArrows && p.sq_26 != null && p._dietDelta != null && Math.abs(p._dietDelta) >= 0.008) {
+          const xOld = Math.max(pad.l, Math.min(w - pad.r, xMap(p.sq_26)));
+          if (Math.abs(cx - xOld) >= 6) {
+            const arrCol = p._dietDelta > 0 ? "#10b981" : "#f59e0b";
+            const dir = cx > xOld ? 1 : -1;
+            const tipX = cx - dir * (r + 2);
+            ctx.save();
+            ctx.strokeStyle = arrCol; ctx.fillStyle = arrCol; ctx.lineWidth = 1.4; ctx.globalAlpha = 0.78;
+            ctx.beginPath(); ctx.arc(xOld, cy, 2.3, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(xOld, cy); ctx.lineTo(tipX, cy); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(tipX, cy);
+            ctx.lineTo(tipX - dir * 5, cy - 3);
+            ctx.lineTo(tipX - dir * 5, cy + 3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
         sqHits.push({ x: cx, y: cy, p });
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fillStyle = col; ctx.globalAlpha = isHi ? 0.95 : 0.35; ctx.fill();
@@ -2248,7 +2272,8 @@
       let best = null, bd = 16;
       for (const h of sqHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
       if (best) {
-        document.getElementById("sq-tip").textContent = `${best.p.name} (${best.p.team}) | FGA=${best.p._fga} · xeFG=${(best.p._sq*100).toFixed(1)}% · Actual eFG=${(best.p._efg*100).toFixed(1)}% · SM=${best.p._sm>=0?"+":""}${(best.p._sm*100).toFixed(1)}%${best.p.open_pct!=null?` · Open ${(best.p.open_pct*100).toFixed(0)}% / Tight ${(best.p.tight_pct*100).toFixed(0)}%`:""}`;
+        const dStr = best.p._dietDelta != null ? ` · Diet Δ=${best.p._dietDelta>=0?"+":""}${(best.p._dietDelta*100).toFixed(1)}%` : "";
+        document.getElementById("sq-tip").textContent = `${best.p.name} (${best.p.team}) | FGA=${best.p._fga} · xeFG=${(best.p._sq*100).toFixed(1)}% · Actual eFG=${(best.p._efg*100).toFixed(1)}% · SM=${best.p._sm>=0?"+":""}${(best.p._sm*100).toFixed(1)}%${dStr}${best.p.open_pct!=null?` · Open ${(best.p.open_pct*100).toFixed(0)}% / Tight ${(best.p.tight_pct*100).toFixed(0)}%`:""}`;
         return;
       }
       if (sqLineMeta && mx >= sqLineMeta.pad.l && mx <= sqLineMeta.w - sqLineMeta.pad.r) {
