@@ -1191,6 +1191,105 @@ def build_and_inject(write_outputs=True):
     sos_standings = build_sos(teams_act10)
     sos_standings_ht = build_sos(teams_ht)
 
+    sq_updated = {}
+    sq_by_name = {}
+    sq_path = os.path.join(ROOT, "shot_quality.json")
+    if os.path.exists(sq_path):
+        sq_updated["loc"] = datetime.datetime.fromtimestamp(os.path.getmtime(sq_path)).strftime("%Y-%m-%d %H:%M")
+        with open(sq_path) as f:
+            for sp in json.load(f).get("players", []):
+                sq_by_name[norm_name(sp["name"])] = sp
+    for p in players_out:
+        sp = sq_by_name.get(norm_name(p["name"]))
+        if sp:
+            p["sq"] = sp["sq"]
+            p["efg"] = sp["efg"]
+            p["sm"] = sp["sm"]
+            p["sq_fga"] = sp["fga"]
+            p["rim_pct"] = sp["rim_pct"]
+            p["mid_pct"] = sp["mid_pct"]
+            p["three_pct"] = sp["three_pct"]
+            if "sm_26" in sp:
+                p["sq_26"] = sp["sq_26"]
+                p["efg_26"] = sp["efg_26"]
+                p["sm_26"] = sp["sm_26"]
+                p["fga_26"] = sp["fga_26"]
+
+    def_shots_path = os.path.join(ROOT, "nba_defender_shots.json")
+    if os.path.exists(def_shots_path):
+        sq_updated["def"] = datetime.datetime.fromtimestamp(os.path.getmtime(def_shots_path)).strftime("%Y-%m-%d %H:%M")
+        with open(def_shots_path) as f:
+            raw_def_shots = json.load(f)
+        buckets = ["0-2 Feet - Very Tight", "2-4 Feet - Tight", "4-6 Feet - Open", "6+ Feet - Wide Open"]
+        lg_2m, lg_3a = {}, {}
+        all_2m = all_2a = all_3m = all_3a = 0.0
+        by_pname = {}
+        for b in buckets:
+            rs = (raw_def_shots.get(b) or {}).get("resultSets", [{}])[0]
+            hdr = rs.get("headers", [])
+            idx = {h: i for i, h in enumerate(hdr)}
+            s2m = s2a = s3m = s3a = 0.0
+            for r in rs.get("rowSet", []):
+                nm = norm_name(r[idx["PLAYER_NAME"]])
+                fga = float(r[idx["FGA"]] or 0)
+                fgm = float(r[idx["FGM"]] or 0)
+                fg2a = float(r[idx["FG2A"]] or 0)
+                fg2m = float(r[idx["FG2M"]] or 0)
+                fg3a = float(r[idx["FG3A"]] or 0)
+                fg3m = float(r[idx["FG3M"]] or 0)
+                s2m += fg2m; s2a += fg2a; s3m += fg3m; s3a += fg3a
+                all_2m += fg2m; all_2a += fg2a; all_3m += fg3m; all_3a += fg3a
+                ent = by_pname.setdefault(nm, {})
+                ent[b] = (fga, fgm, fg2a, fg2m, fg3a, fg3m)
+            lg_2m[b] = (s2m / s2a) if s2a > 0 else 0.50
+            lg_3a[b] = (1.5 * s3m / s3a) if s3a > 0 else 0.50
+        lg_all_2pt = (all_2m / all_2a) if all_2a > 0 else 0.50
+        lg_all_3efg = (1.5 * all_3m / all_3a) if all_3a > 0 else 0.50
+        for p in players_out:
+            ent = by_pname.get(norm_name(p["name"]))
+            if not ent:
+                continue
+            tot_a = tot_efgm = exp_efgm = open_a = tight_a = tot_2a = tot_3a = 0.0
+            b_fga = {b: 0.0 for b in buckets}
+            for b, (fga, fgm, fg2a, fg2m, fg3a, fg3m) in ent.items():
+                tot_a += fga
+                tot_2a += fg2a
+                tot_3a += fg3a
+                tot_efgm += fg2m + 1.5 * fg3m
+                exp_efgm += fg2a * lg_2m[b] + fg3a * lg_3a[b]
+                b_fga[b] = fga
+                if b.startswith("4-6") or b.startswith("6+"):
+                    open_a += fga
+                else:
+                    tight_a += fga
+            if tot_a > 0:
+                def_sq = round(exp_efgm / tot_a, 4)
+                def_efg = round(tot_efgm / tot_a, 4)
+                base_2p3p = (tot_2a * lg_all_2pt + tot_3a * lg_all_3efg) / tot_a
+                contest_adj = round(def_sq - base_2p3p, 4)
+                p["def_sq"] = def_sq
+                p["def_efg"] = def_efg
+                p["def_sm"] = round(def_efg - def_sq, 4)
+                p["def_fga"] = int(round(tot_a))
+                p["open_pct"] = round(open_a / tot_a, 3)
+                p["tight_pct"] = round(tight_a / tot_a, 3)
+                p["d02_pct"] = round(b_fga["0-2 Feet - Very Tight"] / tot_a, 3)
+                p["d24_pct"] = round(b_fga["2-4 Feet - Tight"] / tot_a, 3)
+                p["d46_pct"] = round(b_fga["4-6 Feet - Open"] / tot_a, 3)
+                p["d6p_pct"] = round(b_fga["6+ Feet - Wide Open"] / tot_a, 3)
+                p["contest_adj"] = contest_adj
+                if p.get("sq") is not None and p.get("efg") is not None:
+                    def _logit(val):
+                        val = max(0.05, min(0.95, float(val)))
+                        return math.log(val / (1.0 - val))
+                    comb_logit = _logit(p["sq"]) + (_logit(def_sq) - _logit(base_2p3p))
+                    comb_sq = round(1.0 / (1.0 + math.exp(-comb_logit)), 4)
+                    comb_sq_lin = round(p["sq"] + contest_adj, 4)
+                    p["comb_sq"] = comb_sq
+                    p["comb_sm"] = round(p["efg"] - comb_sq, 4)
+                    p["comb_sq_lin"] = comb_sq_lin
+                    p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
+
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "my_team_id": my_team_id,
@@ -1221,6 +1320,7 @@ def build_and_inject(write_outputs=True):
             "stds": {c: round(act_stds[c], 4) for c in CATS},
         },
         "players": players_out,
+        "sq_updated": sq_updated,
         "proj_source": os.environ.get("HT_SOURCE", "ros"),
     }
     if not write_outputs:

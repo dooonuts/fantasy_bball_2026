@@ -974,6 +974,8 @@
             class="px-3 py-1.5 rounded-md font-medium transition">All-Play Standings</button>
           <button onclick="setOppsSubTab('adv')" id="opps-st-adv"
             class="px-3 py-1.5 rounded-md font-medium transition">Advanced Metrics</button>
+          <button onclick="setOppsSubTab('sq')" id="opps-st-sq"
+            class="px-3 py-1.5 rounded-md font-medium transition">Shot Quality</button>
         </div>
       </div>
 
@@ -1246,6 +1248,104 @@
               BLK/gm, and pace index used in Live Week &amp; Game Log matchup tags.</p>
           </div>
           <div id="adv-def-wrap" class="overflow-x-auto max-h-[360px] overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <div id="opps-panel-sq" class="hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold">Shot Quality (xeFG%) vs. Actual eFG% (PBPStats 2026–27)</h2>
+                <button type="button" onclick="openSqInfoModal()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="How Shot Quality and Shot Making are calculated">ⓘ How it's calculated</button>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above 0% = making tougher shots than expected (+Shot Making); below 0% = underperforming shot quality (bottom-right = easy looks, missed shots = Buy-Low). <span id="sq-updated" class="font-mono text-[11px] ml-1"></span></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
+                <option value="comb" selected>Combined (Log-Odds)</option>
+                <option value="comb_lin">Combined (Linear)</option>
+                <option value="def">Defender Dist (NBA)</option>
+                <option value="loc">Shot Location (PBPStats)</option>
+              </select>
+              <select id="sq-window" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
+                <option value="season" selected>Season</option>
+                <option value="l30">Last 30d</option>
+                <option value="l15">Last 15d</option>
+                <option value="l7">Last 7d</option>
+              </select>
+              <select id="sq-filter" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                <option value="all">All Players</option>
+                <option value="chips">Selected Team Chips</option>
+                <option value="ddt">My Team (DDT)</option>
+                <option value="fa">Free Agents</option>
+                <option value="ros">Rostered Only</option>
+              </select>
+              <select id="sq-sort" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                <option value="buy">Buy-Low (Lowest SM)</option>
+                <option value="buy_fit">Buy-Low vs Fitted Curve</option>
+                <option value="buy_base">Buy-Low vs 25–26 Baseline</option>
+                <option value="hot">Hot Shot-Making (Highest SM)</option>
+                <option value="sq">Best Shot Quality (xeFG%)</option>
+                <option value="efg">Highest Actual eFG%</option>
+              </select>
+              <button type="button" onclick="toggleSqCompact()" id="btn-sq-compact" class="px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold" title="Toggle between compact columns and full shot-zone + defender-distance columns">Compact</button>
+              <button type="button" onclick="resetShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Reset</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-4 text-xs pt-1 border-t border-[var(--border)]/60">
+            <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
+              <span>Min FGA: <strong id="sq-minfga-val" class="text-[var(--foreground)] font-mono">100</strong></span>
+              <input id="sq-minfga" type="range" min="0" max="250" step="10" value="100" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+            </label>
+            <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
+              <span>Signal ±Δ: <strong id="sq-thresh-val" class="text-[var(--foreground)] font-mono">4.0%</strong></span>
+              <input id="sq-thresh" type="range" min="2" max="10" step="0.5" value="4" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+            </label>
+            <select id="sq-sig-mode" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold" title="Choose whether Y-axis & Signal Δ are relative to 25-26 Baseline or general 0% Expected">
+              <option value="base" selected>Δ vs 25–26 Base</option>
+              <option value="abs">Δ vs 0% Expected</option>
+            </select>
+            <input id="sq-search" type="text" placeholder="Highlight player..." oninput="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-band" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>±Band</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-fit" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>Fit Curve</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              <input id="sq-show-labels" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
+              <span>Labels</span>
+            </label>
+          </div>
+          <div id="sq-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <canvas id="sq-canvas" class="w-full cursor-pointer" style="height:380px"></canvas>
+          <div id="sq-fit-eq" class="text-[11px] text-[var(--muted-foreground)] font-mono"></div>
+          <div id="sq-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-x-auto max-h-[560px] overflow-y-auto">
+          <table class="w-full text-xs border-collapse font-mono">
+            <thead id="sq-thead" class="sticky top-0 bg-[var(--card)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="py-2 px-3 text-left">#</th>
+                <th class="py-2 px-3 text-left font-sans">Player</th>
+                <th class="py-2 px-2 text-left">Team</th>
+                <th class="py-2 px-2 text-right">FGA</th>
+                <th class="py-2 px-2 text-right">Shot Qual (xeFG%)</th>
+                <th class="py-2 px-2 text-right">Actual eFG%</th>
+                <th class="py-2 px-2 text-right">Shot Making (Δ)</th>
+                <th class="py-2 px-2 text-right">25–26 SM</th>
+                <th class="py-2 px-2 text-right">vs Base (Δ)</th>
+                <th id="sq-th-z1" class="py-2 px-2 text-right">Open%</th>
+                <th id="sq-th-z2" class="py-2 px-2 text-right">Tight%</th>
+                <th id="sq-th-z3" class="py-2 px-2 text-right">—</th>
+                <th class="py-2 px-3 text-center font-sans">Signal</th>
+              </tr>
+            </thead>
+            <tbody id="sq-tbody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -1775,7 +1875,7 @@
     let oppsSubTab = "rel";
     function setOppsSubTab(st) {
       oppsSubTab = st;
-      ["rel", "waiver", "luck", "matrix", "allplay", "adv"].forEach(k => {
+      ["rel", "waiver", "luck", "matrix", "allplay", "adv", "sq"].forEach(k => {
         const p = document.getElementById("opps-panel-" + k);
         const b = document.getElementById("opps-st-" + k);
         if (p) p.classList.toggle("hidden", k !== st);
@@ -1785,7 +1885,376 @@
             : "px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition";
         }
       });
+      if (st === "sq") renderShotQuality();
     }
+
+    function openSqInfoModal() {
+      const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
+      if (!modal || !body) return;
+      const mathBox = expr => `<div style="font-family:'Georgia','Times New Roman',serif;font-size:13px;line-height:1.6" class="my-1.5 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] overflow-x-auto">${expr}</div>`;
+      const frac = (num, den) => `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 4px;font-size:12px;line-height:1.25"><span style="border-bottom:1px solid currentColor;padding:0 4px 2px">${num}</span><span style="padding:2px 4px 0">${den}</span></span>`;
+      const v = (sym, sub = "") => `<i>${sym}</i>${sub ? `<sub style="font-size:10px">${sub}</sub>` : ""}`;
+      body.innerHTML = `<div class="space-y-3 text-xs text-[var(--muted-foreground)]">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h3 class="text-sm font-bold text-[var(--foreground)]">How Shot Quality &amp; Shot Making Are Calculated</h3>
+          <button type="button" onclick="closePlayerModal()" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]">Close</button>
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (${v("lg2PT", "b")}) and 3PT eFG% (1.5 × ${v("lg3PT", "b")}), weighted by each player's own 2PA/3PA in each bucket:
+          ${mathBox(`${v("def_sq")} = ${frac(`∑<sub>b</sub> ( ${v("FG2A", "b")} · ${v("lg2PT", "b")} + ${v("FG3A", "b")} · ${v("lg3eFG", "b")} )`, `∑<sub>b</sub> ( ${v("FG2A", "b")} + ${v("FG3A", "b")} )`)}`)}
+        </div>
+        <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code> (${v("loc_sq")}).</div>
+        <div>
+          <strong class="text-[var(--foreground)]">3. Combined (Log-Odds &amp; Linear):</strong> Let ${v("base", "2p3p")} be the player's 2P/3P-only league baseline (removing 2P/3P double-counting):
+          ${mathBox(`<div><strong>Log-Odds (default):</strong> &nbsp; logit(${v("comb_sq")}) = logit(${v("loc_sq")}) + [ logit(${v("def_sq")}) − logit(${v("base", "2p3p")}) ], &nbsp; ${v("comb_sq")} = ${frac("1", `1 + e<sup>−z</sup>`)}</div><div class="mt-1"><strong>Linear:</strong> &nbsp; ${v("comb_sq,lin")} = ${v("loc_sq")} + ( ${v("def_sq")} − ${v("base", "2p3p")} )</div>`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong>
+          ${mathBox(`${v("eFG%")} = ${v("FG%")} + ${frac(`0.5 × ${v("3PM")}`, v("FGA"))}, &nbsp;&nbsp;&nbsp; ${v("SM")} = ${v("eFG%")} − ${v("xeFG%")}`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> Adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low:
+          ${mathBox(`${v("Δ", "vs Base")} = ${v("SM", "window")} − ${v("SM", "25–26")}`)}
+        </div>
+        <div>
+          <strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits ${v("y")} = <i>α</i> + <i>β</i>·${v("xeFG%")} weighted by FGA across the filtered pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual ${v("y")} − (<i>α</i> + <i>β</i>·${v("xeFG%")}).
+        </div>
+        <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
+          <div class="font-semibold text-amber-400">Data &amp; Sample-Size Caveats</div>
+          <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
+          <div>• <strong>Time Windows (L7 / L15 / L30):</strong> Only <code>Actual eFG%</code> updates to the selected window (via ESPN splits); <code>xeFG%</code> remains the season-to-date shot-diet baseline.</div>
+          <div>• <strong>Small-Sample Noise:</strong> Single-game and small-sample shooting variance is high—use <code>Min FGA ≥ 100–150</code> for reliable Buy-Low / Sell-High signals.</div>
+        </div>
+      </div>`;
+      modal.classList.remove("hidden");
+    }
+    let sqHits = [];
+    let sqLineMeta = null;
+    let sqSelectedTids = new Set();
+    let sqChipsReady = false;
+    let sqCompact = true;
+    function toggleSqCompact() {
+      sqCompact = !sqCompact;
+      const b = document.getElementById("btn-sq-compact");
+      if (b) {
+        b.textContent = sqCompact ? "Compact" : "Full Cols";
+        b.className = sqCompact
+          ? "px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold"
+          : "px-2 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium";
+      }
+      renderShotQuality();
+    }
+    function toggleSqTeam(tid) {
+      if (sqSelectedTids.has(tid)) sqSelectedTids.delete(tid);
+      else sqSelectedTids.add(tid);
+      renderShotQuality();
+    }
+    function resetShotQuality() {
+      sqSelectedTids = new Set([myTeamId]);
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
+      setVal("sq-source", "comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
+      setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-sig-mode", "base"); setVal("sq-search", "");
+      setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true);
+      renderShotQuality();
+    }
+    function populateSqChips() {
+      const wrap = document.getElementById("sq-team-chips");
+      if (!wrap) return;
+      if (!sqChipsReady) { sqSelectedTids.add(myTeamId); sqChipsReady = true; }
+      const teams = [...(DATA.teams_ht || [])].sort((a, b) => a.abbrev.localeCompare(b.abbrev));
+      const chips = [{ id: 0, abbrev: "FA" }, ...teams];
+      const filt = document.getElementById("sq-filter")?.value || "all";
+      const onlyChips = filt === "chips";
+      wrap.innerHTML = `<span class="text-[var(--muted-foreground)] mr-1">Highlight:</span>` + chips.map(t => {
+        const on = sqSelectedTids.has(t.id);
+        const col = t.id === 0 ? "#38bdf8" : getBoxTeamColor(t.id, "#10b981");
+        return `<button type="button" onclick="toggleSqTeam(${t.id})" class="px-2 py-0.5 rounded border text-[11px] font-mono transition" style="${on ? `border-color:${col};background:${col}22;color:${col};font-weight:700` : "border-color:var(--border);color:var(--muted-foreground)"}">${escHtml(t.abbrev)}</button>`;
+      }).join("") + `<button type="button" onclick="const f=document.getElementById('sq-filter');if(f){f.value=f.value==='chips'?'all':'chips';renderShotQuality();}" class="ml-2 px-2 py-0.5 rounded border text-[11px] font-sans transition" style="${onlyChips ? "border-color:var(--primary);background:var(--primary);color:var(--primary-foreground);font-weight:700" : "border-color:var(--border);color:var(--muted-foreground)"}">${onlyChips ? "Showing Selected Only ✕" : "Filter Table to Selected"}</button>`;
+    }
+    function renderShotQuality() {
+      const tbody = document.getElementById("sq-tbody");
+      const canvas = document.getElementById("sq-canvas");
+      if (!tbody) return;
+      populateSqChips();
+      const src = document.getElementById("sq-source")?.value || "comb";
+      const useComb = (src === "comb" || src === "comb_lin") && DATA.players.some(p => p.comb_sq != null);
+      const useCombLin = src === "comb_lin" && DATA.players.some(p => p.comb_sq_lin != null);
+      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin") && !useComb)) && DATA.players.some(p => p.def_sq != null);
+      const hasDefCols = useComb || useDef;
+      const win = document.getElementById("sq-window")?.value || "season";
+      const filt = document.getElementById("sq-filter")?.value || "all";
+      const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
+      const threshPct = Number(document.getElementById("sq-thresh")?.value ?? 4);
+      const thresh = threshPct / 100;
+      const sigMode = document.getElementById("sq-sig-mode")?.value || "base";
+      const useBaseY = sigMode === "base";
+      const searchQ = (document.getElementById("sq-search")?.value || "").trim().toLowerCase();
+      const showBand = document.getElementById("sq-show-band")?.checked !== false;
+      const showFit = document.getElementById("sq-show-fit")?.checked !== false;
+      const showLabels = document.getElementById("sq-show-labels")?.checked !== false;
+      const minFgaVal = document.getElementById("sq-minfga-val"); if (minFgaVal) minFgaVal.textContent = String(minFga);
+      const threshVal = document.getElementById("sq-thresh-val"); if (threshVal) threshVal.textContent = `${threshPct.toFixed(1)}%`;
+      const sortBy = document.getElementById("sq-sort")?.value || "buy";
+
+      const thead = document.getElementById("sq-thead");
+      const showLocExtra = !sqCompact && hasDefCols;
+      const showDefExtra = !sqCompact && !hasDefCols;
+      if (thead) {
+        thead.innerHTML = `<tr>
+          <th class="py-2 px-3 text-left">#</th>
+          <th class="py-2 px-3 text-left font-sans">Player</th>
+          <th class="py-2 px-2 text-left">Team</th>
+          <th class="py-2 px-2 text-right">FGA</th>
+          <th class="py-2 px-2 text-right" title="Expected eFG% given combined/defender/location shot quality">Shot Qual (xeFG%) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="eFG% = FG% + (0.5 × 3PM) / FGA">Actual eFG% <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="Raw Field Goal Percentage (FGM / FGA)">Raw FG%</th>
+          <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
+          <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
+          ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
+          <th class="py-2 px-2 text-right">${useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
+          ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
+          ${showDefExtra ? `<th class="py-2 px-2 text-right">0–2ft%</th><th class="py-2 px-2 text-right">2–4ft%</th><th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
+          <th class="py-2 px-3 text-center font-sans">Signal</th>
+        </tr>`;
+      }
+      const updEl = document.getElementById("sq-updated");
+      if (updEl) {
+        const u = DATA.sq_updated || {};
+        const parts = [];
+        if (u.def) parts.push(`NBA Def: ${u.def}`);
+        if (u.loc) parts.push(`PBPStats: ${u.loc}`);
+        updEl.textContent = parts.length ? `(Last pulled — ${parts.join(" · ")})` : "";
+      }
+
+      const getWinStats = p => {
+        const sqBase = useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq));
+        if (win === "season") {
+          const rawFg = p.act_s ? p.act_s[2] : null;
+          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
+          return useDef
+            ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
+            : { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.sq };
+        }
+        const s = win === "l7" ? p.l7_s : (win === "l15" ? p.l15_s : p.l30_s);
+        const vol = win === "l7" ? p.l7_vol : (win === "l15" ? p.l15_vol : p.l30_vol);
+        if (!s || !vol || !(s[0] >= 1) || !(vol[0] > 0) || sqBase == null) return null;
+        const totFga = Math.round(vol[0] * s[0]);
+        const efg = s[2] + (0.5 * s[4]) / vol[0];
+        return { fga: totFga, efg, fg: s[2], sq: sqBase };
+      };
+
+      let rows = DATA.players.map(p => {
+        const ws = getWinStats(p);
+        if (!ws || ws.sq == null || ws.efg == null || ws.fga < minFga) return null;
+        const sm = ws.efg - ws.sq;
+        const vsBase = p.sm_26 != null ? sm - p.sm_26 : null;
+        const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
+        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _fg: ws.fg, _sm: sm, _vsBase: vsBase, _yVal: yVal };
+      }).filter(Boolean);
+
+      if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
+      else if (filt === "fa") rows = rows.filter(p => p.tid === 0);
+      else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
+      if (searchQ) rows = rows.filter(p => p.name.toLowerCase().includes(searchQ) || p.team.toLowerCase().includes(searchQ));
+      const tableRows = filt === "chips" ? rows.filter(p => sqSelectedTids.has(p.tid)) : rows;
+
+      // Fit FGA-weighted OLS on plotted Y (_yVal) vs X (_sq)
+      let fitA = 0, fitB = 0, fitR2 = 0, hasFit = false;
+      if (rows.length >= 3) {
+        let sumW = 0, sumWX = 0, sumWY = 0;
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); sumW += w; sumWX += w * p._sq; sumWY += w * p._yVal; });
+        const mx = sumWX / sumW, my = sumWY / sumW;
+        let num = 0, den = 0, sst = 0;
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); num += w * (p._sq - mx) * (p._yVal - my); den += w * (p._sq - mx) ** 2; sst += w * (p._yVal - my) ** 2; });
+        if (den > 1e-9) {
+          fitB = num / den;
+          fitA = my - fitB * mx;
+          const sse = rows.reduce((acc, p) => acc + Math.max(1, p._fga || 1) * (p._yVal - (fitA + fitB * p._sq)) ** 2, 0);
+          fitR2 = sst > 1e-9 ? Math.max(0, 1 - sse / sst) : 0;
+          hasFit = true;
+        }
+      }
+      rows.forEach(p => { p._fitRes = hasFit ? (p._yVal - (fitA + fitB * p._sq)) : p._yVal; });
+
+      const fitEqEl = document.getElementById("sq-fit-eq");
+      if (fitEqEl) {
+        const yName = useBaseY ? "Δ vs 25–26" : "SM";
+        fitEqEl.textContent = hasFit
+          ? `WLS Fit (n=${rows.length}): ${yName} = ${fitA >= 0 ? "+" : "−"}${(Math.abs(fitA) * 100).toFixed(1)}% ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)} × xeFG%  (R² = ${fitR2.toFixed(3)})`
+          : "";
+      }
+
+      tableRows.sort((a, b) => {
+        if (sortBy === "buy_fit") return a._fitRes - b._fitRes;
+        if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
+        if (sortBy === "hot") return b._sm - a._sm;
+        if (sortBy === "sq") return b._sq - a._sq;
+        if (sortBy === "efg") return b._efg - a._efg;
+        return a._sm - b._sm;
+      });
+
+      const pct = v => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
+      const fmtDelta = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+      tbody.innerHTML = tableRows.map((p, i) => {
+        const smCol = p._sm <= -thresh ? "text-amber-400 font-bold" : (p._sm >= thresh ? "text-emerald-400 font-bold" : "");
+        const vbCol = p._vsBase == null ? "text-[var(--muted-foreground)]" : (p._vsBase <= -thresh ? "text-amber-400 font-bold" : (p._vsBase >= thresh ? "text-emerald-400 font-bold" : ""));
+        const sigRef = p._yVal;
+        const sig = sigRef <= -thresh
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-semibold">Buy-Low</span>`
+          : (sigRef >= thresh
+            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-semibold">Hot SM</span>`
+            : `<span class="text-[var(--muted-foreground)] text-[10px]">On-Pace</span>`);
+        const isHi = sqSelectedTids.has(p.tid);
+        const c1 = hasDefCols ? (sqCompact ? pct(p.open_pct) : pct(p.d02_pct)) : pct(p.rim_pct || 0);
+        const c2 = hasDefCols ? (sqCompact ? pct(p.tight_pct) : pct(p.d24_pct)) : pct(p.mid_pct || 0);
+        const defBucketMid = hasDefCols && !sqCompact
+          ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
+          : "";
+        const c3 = useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
+        const extraCols = showLocExtra
+          ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
+          : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
+        return `<tr class="border-b border-[var(--border)] hover:bg-[var(--background)]/60 ${isHi ? "bg-emerald-500/5" : ""}">
+          <td class="py-1.5 px-3 text-[var(--muted-foreground)]">${i + 1}</td>
+          <td class="py-1.5 px-3 font-sans font-medium"><button onclick="openPlayerModal('${p.name.replace(/'/g, "\\'")}')" class="hover:underline text-left ${isHi ? "text-emerald-400 font-semibold" : ""}">${escHtml(p.name)}</button></td>
+          <td class="py-1.5 px-2 ${p.tid === 0 ? "text-sky-400" : "text-[var(--muted-foreground)]"}">${escHtml(p.team)}</td>
+          <td class="py-1.5 px-2 text-right">${p._fga}</td>
+          <td class="py-1.5 px-2 text-right">${pct(p._sq)}</td>
+          <td class="py-1.5 px-2 text-right font-semibold">${pct(p._efg)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p._fg)}</td>
+          <td class="py-1.5 px-2 text-right ${smCol}">${fmtDelta(p._sm)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${fmtDelta(p.sm_26)}</td>
+          <td class="py-1.5 px-2 text-right ${vbCol}">${fmtDelta(p._vsBase)}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c1}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
+          ${defBucketMid}
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>
+          ${extraCols}
+          <td class="py-1.5 px-3 text-center font-sans">${sig}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="13" class="py-6 text-center text-[var(--muted-foreground)] font-sans">No Shot Quality data found for this window/filter.</td></tr>`;
+
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1, rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
+      const w = rect.width, h = rect.height, pad = { l: 52, r: 24, t: 18, b: 36 };
+      const cs = getComputedStyle(document.documentElement);
+      const muted = cs.getPropertyValue("--muted-foreground").trim() || "#9ca3af";
+      const border = cs.getPropertyValue("--border").trim() || "#374151";
+      ctx.clearRect(0, 0, w, h);
+      if (!rows.length) return;
+
+      const xVals = rows.map(p => p._sq), yVals = rows.map(p => p._yVal);
+      const minX = Math.max(0.35, Math.min(...xVals) - 0.015);
+      const maxX = Math.min(0.75, Math.max(...xVals) + 0.015);
+      const spanX = (maxX - minX) || 0.1;
+      const maxAbsY = Math.max(thresh + 0.02, Math.min(0.25, Math.max(...yVals.map(Math.abs)) + 0.02));
+      const minY = -maxAbsY, maxY = maxAbsY, spanY = 2 * maxAbsY;
+      const xMap = v => pad.l + ((v - minX) / spanX) * (w - pad.l - pad.r);
+      const yMap = v => h - pad.b - ((v - minY) / spanY) * (h - pad.t - pad.b);
+
+      ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.globalAlpha = 0.45;
+      for (let i = 0; i <= 4; i++) {
+        const vx = minX + (spanX * i) / 4;
+        const vy = minY + (spanY * i) / 4;
+        const gx = xMap(vx), gy = yMap(vy);
+        ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, h - pad.b); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(w - pad.r, gy); ctx.stroke();
+        ctx.fillStyle = muted; ctx.font = "10px monospace"; ctx.globalAlpha = 0.9;
+        ctx.textAlign = "center"; ctx.fillText(pct(vx), gx, h - pad.b + 14);
+        ctx.textAlign = "right"; ctx.fillText(`${vy >= 0 ? "+" : ""}${(vy * 100).toFixed(0)}%`, pad.l - 6, gy + 3);
+        ctx.globalAlpha = 0.45;
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = muted; ctx.font = "11px sans-serif";
+      ctx.textAlign = "center"; ctx.fillText(useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")), (pad.l + w - pad.r) / 2, h - 6);
+      ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
+
+      // Horizontal 0% expected line + optional ±thresh band
+      if (showBand) {
+        const yTop = yMap(thresh), yBot = yMap(-thresh);
+        ctx.save();
+        ctx.fillStyle = "#f59e0b"; ctx.globalAlpha = 0.08;
+        ctx.fillRect(pad.l, yTop, w - pad.l - pad.r, yBot - yTop);
+        ctx.restore();
+      }
+      ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.75;
+      ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
+      ctx.restore();
+      if (showFit && hasFit) {
+        const fitY = x => fitA + fitB * x;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b); ctx.clip();
+        ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.moveTo(xMap(minX), yMap(fitY(minX))); ctx.lineTo(xMap(maxX), yMap(fitY(maxX))); ctx.stroke();
+        ctx.restore();
+      }
+      sqLineMeta = {
+        pad, w, h, yZero: yMap(0), threshPct, useBaseY, hasFit: showFit && hasFit,
+        fitEq: hasFit ? `${useBaseY ? "Δ vs 25–26" : "SM"} = ${fitA >= 0 ? "+" : "−"}${(Math.abs(fitA) * 100).toFixed(1)}% ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)}×xeFG% (R²=${fitR2.toFixed(3)})` : "",
+        fitYAtX: mx => {
+          const xVal = minX + ((mx - pad.l) / (w - pad.l - pad.r)) * spanX;
+          return yMap(fitA + fitB * xVal);
+        }
+      };
+
+      sqHits = [];
+      const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
+      ordered.forEach(p => {
+        const cx = xMap(p._sq), cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._yVal)));
+        const isHi = sqSelectedTids.has(p.tid);
+        const col = isHi ? (p.tid === 0 ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : (p.tid === 0 ? "#38bdf8" : "#64748b");
+        const r = isHi ? 5.5 : 3.4;
+        sqHits.push({ x: cx, y: cy, p });
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.globalAlpha = isHi ? 0.95 : 0.35; ctx.fill();
+        ctx.globalAlpha = 1;
+        if (isHi) {
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke();
+          if (showLabels) {
+            ctx.fillStyle = col; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
+            ctx.fillText(p.name.split(" ").slice(-1)[0], cx + 7, cy + 3);
+          }
+        }
+      });
+    }
+    document.getElementById("sq-canvas")?.addEventListener("mousemove", e => {
+      const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = null, bd = 16;
+      for (const h of sqHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
+      if (best) {
+        document.getElementById("sq-tip").textContent = `${best.p.name} (${best.p.team}) | FGA=${best.p._fga} · xeFG=${(best.p._sq*100).toFixed(1)}% · Actual eFG=${(best.p._efg*100).toFixed(1)}% · SM=${best.p._sm>=0?"+":""}${(best.p._sm*100).toFixed(1)}%${best.p.open_pct!=null?` · Open ${(best.p.open_pct*100).toFixed(0)}% / Tight ${(best.p.tight_pct*100).toFixed(0)}%`:""}`;
+        return;
+      }
+      if (sqLineMeta && mx >= sqLineMeta.pad.l && mx <= sqLineMeta.w - sqLineMeta.pad.r) {
+        const dPurp = sqLineMeta.hasFit ? Math.abs(my - sqLineMeta.fitYAtX(mx)) : 999;
+        const dOrg = Math.abs(my - sqLineMeta.yZero);
+        if (dPurp <= 10 && dPurp <= dOrg) {
+          document.getElementById("sq-tip").textContent = `Purple Line (WLS Fit): FGA-weighted NBA trend (${sqLineMeta.fitEq}) — shows expected Shot Making given defenses guard elite shooters tighter.`;
+          return;
+        }
+        if (dOrg <= 10) {
+          document.getElementById("sq-tip").textContent = sqLineMeta.useBaseY
+            ? `Orange Dashed Line (0%): Equal to 25–26 Shot Making Baseline (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low vs own skill, above = Hot vs own skill).`
+            : `Orange Dashed Line (0%): Actual eFG% = Expected xeFG% (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low, above = Hot SM).`;
+          return;
+        }
+      }
+      document.getElementById("sq-tip").textContent = "";
+    });
+    document.getElementById("sq-canvas")?.addEventListener("click", e => {
+      const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = null, bd = 16;
+      for (const h of sqHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < bd) { bd = d; best = h; } }
+      if (best) openPlayerModal(best.p.name);
+    });
 
     function renderMatchupMatrix() {
       const sel = document.getElementById("matrix-team-sel");
