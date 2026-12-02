@@ -1300,6 +1300,10 @@
               <span>Signal ±Δ: <strong id="sq-thresh-val" class="text-[var(--foreground)] font-mono">4.0%</strong></span>
               <input id="sq-thresh" type="range" min="2" max="10" step="0.5" value="4" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
             </label>
+            <select id="sq-sig-mode" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold" title="Choose whether Y-axis & Signal Δ are relative to 25-26 Baseline or general 0% Expected">
+              <option value="base" selected>Δ vs 25–26 Base</option>
+              <option value="abs">Δ vs 0% Expected</option>
+            </select>
             <input id="sq-search" type="text" placeholder="Highlight player..." oninput="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
               <input id="sq-show-band" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
@@ -1925,7 +1929,7 @@
       const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
       setVal("sq-source", "comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
-      setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-search", "");
+      setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-sig-mode", "base"); setVal("sq-search", "");
       setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true);
       renderShotQuality();
     }
@@ -1955,6 +1959,8 @@
       const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
       const threshPct = Number(document.getElementById("sq-thresh")?.value ?? 4);
       const thresh = threshPct / 100;
+      const sigMode = document.getElementById("sq-sig-mode")?.value || "base";
+      const useBaseY = sigMode === "base";
       const searchQ = (document.getElementById("sq-search")?.value || "").trim().toLowerCase();
       const showBand = document.getElementById("sq-show-band")?.checked !== false;
       const showFit = document.getElementById("sq-show-fit")?.checked !== false;
@@ -2016,7 +2022,8 @@
         if (!ws || ws.sq == null || ws.efg == null || ws.fga < minFga) return null;
         const sm = ws.efg - ws.sq;
         const vsBase = p.sm_26 != null ? sm - p.sm_26 : null;
-        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _sm: sm, _vsBase: vsBase };
+        const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
+        return { ...p, _fga: ws.fga, _sq: ws.sq, _efg: ws.efg, _sm: sm, _vsBase: vsBase, _yVal: yVal };
       }).filter(Boolean);
 
       if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
@@ -2024,28 +2031,29 @@
       else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
       if (searchQ) rows = rows.filter(p => p.name.toLowerCase().includes(searchQ) || p.team.toLowerCase().includes(searchQ));
 
-      // Fit FGA-weighted OLS: eFG% = a + b * xeFG% (and SM = a + (b - 1) * xeFG%)
-      let fitA = 0, fitB = 1, fitR2 = 0, hasFit = false;
+      // Fit FGA-weighted OLS on plotted Y (_yVal) vs X (_sq)
+      let fitA = 0, fitB = 0, fitR2 = 0, hasFit = false;
       if (rows.length >= 3) {
         let sumW = 0, sumWX = 0, sumWY = 0;
-        rows.forEach(p => { const w = Math.max(1, p._fga || 1); sumW += w; sumWX += w * p._sq; sumWY += w * p._efg; });
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); sumW += w; sumWX += w * p._sq; sumWY += w * p._yVal; });
         const mx = sumWX / sumW, my = sumWY / sumW;
         let num = 0, den = 0, sst = 0;
-        rows.forEach(p => { const w = Math.max(1, p._fga || 1); num += w * (p._sq - mx) * (p._efg - my); den += w * (p._sq - mx) ** 2; sst += w * (p._efg - my) ** 2; });
+        rows.forEach(p => { const w = Math.max(1, p._fga || 1); num += w * (p._sq - mx) * (p._yVal - my); den += w * (p._sq - mx) ** 2; sst += w * (p._yVal - my) ** 2; });
         if (den > 1e-9) {
           fitB = num / den;
           fitA = my - fitB * mx;
-          const sse = rows.reduce((acc, p) => acc + Math.max(1, p._fga || 1) * (p._efg - (fitA + fitB * p._sq)) ** 2, 0);
+          const sse = rows.reduce((acc, p) => acc + Math.max(1, p._fga || 1) * (p._yVal - (fitA + fitB * p._sq)) ** 2, 0);
           fitR2 = sst > 1e-9 ? Math.max(0, 1 - sse / sst) : 0;
           hasFit = true;
         }
       }
-      rows.forEach(p => { p._fitRes = hasFit ? (p._efg - (fitA + fitB * p._sq)) : p._sm; });
+      rows.forEach(p => { p._fitRes = hasFit ? (p._yVal - (fitA + fitB * p._sq)) : p._yVal; });
 
       const fitEqEl = document.getElementById("sq-fit-eq");
       if (fitEqEl) {
+        const yName = useBaseY ? "Δ vs 25–26" : "SM";
         fitEqEl.textContent = hasFit
-          ? `WLS Fit (n=${rows.length}): Actual eFG% = ${fitA >= 0 ? "" : "−"}${Math.abs(fitA).toFixed(3)} ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)} × xeFG%  (R² = ${fitR2.toFixed(3)} · SM slope = ${(fitB - 1).toFixed(3)})`
+          ? `WLS Fit (n=${rows.length}): ${yName} = ${fitA >= 0 ? "+" : "−"}${(Math.abs(fitA) * 100).toFixed(1)}% ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)} × xeFG%  (R² = ${fitR2.toFixed(3)})`
           : "";
       }
 
@@ -2063,7 +2071,7 @@
       tbody.innerHTML = rows.map((p, i) => {
         const smCol = p._sm <= -thresh ? "text-amber-400 font-bold" : (p._sm >= thresh ? "text-emerald-400 font-bold" : "");
         const vbCol = p._vsBase == null ? "text-[var(--muted-foreground)]" : (p._vsBase <= -thresh ? "text-amber-400 font-bold" : (p._vsBase >= thresh ? "text-emerald-400 font-bold" : ""));
-        const sigRef = p._vsBase != null ? p._vsBase : p._sm;
+        const sigRef = p._yVal;
         const sig = sigRef <= -thresh
           ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-semibold">Buy-Low</span>`
           : (sigRef >= thresh
@@ -2110,7 +2118,7 @@
       ctx.clearRect(0, 0, w, h);
       if (!rows.length) return;
 
-      const xVals = rows.map(p => p._sq), yVals = rows.map(p => p._sm);
+      const xVals = rows.map(p => p._sq), yVals = rows.map(p => p._yVal);
       const minX = Math.max(0.35, Math.min(...xVals) - 0.015);
       const maxX = Math.min(0.75, Math.max(...xVals) + 0.015);
       const spanX = (maxX - minX) || 0.1;
@@ -2135,7 +2143,7 @@
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
       ctx.textAlign = "center"; ctx.fillText(useComb ? "Combined Expected eFG% (Location + Defender)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)"), (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
+      ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
       // Horizontal 0% expected line + optional ±thresh band
       if (showBand) {
@@ -2149,26 +2157,26 @@
       ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
       ctx.restore();
       if (showFit && hasFit) {
-        const fitSm = x => (fitA + fitB * x) - x;
+        const fitY = x => fitA + fitB * x;
         ctx.save();
         ctx.beginPath(); ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b); ctx.clip();
         ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2; ctx.globalAlpha = 0.85;
-        ctx.beginPath(); ctx.moveTo(xMap(minX), yMap(fitSm(minX))); ctx.lineTo(xMap(maxX), yMap(fitSm(maxX))); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(xMap(minX), yMap(fitY(minX))); ctx.lineTo(xMap(maxX), yMap(fitY(maxX))); ctx.stroke();
         ctx.restore();
       }
       sqLineMeta = {
-        pad, w, h, yZero: yMap(0), threshPct, hasFit: showFit && hasFit,
-        fitEq: hasFit ? `Actual eFG% = ${fitA.toFixed(3)} + ${fitB.toFixed(3)}×xeFG% (R²=${fitR2.toFixed(3)})` : "",
+        pad, w, h, yZero: yMap(0), threshPct, useBaseY, hasFit: showFit && hasFit,
+        fitEq: hasFit ? `${useBaseY ? "Δ vs 25–26" : "SM"} = ${fitA >= 0 ? "+" : "−"}${(Math.abs(fitA) * 100).toFixed(1)}% ${fitB >= 0 ? "+" : "−"} ${Math.abs(fitB).toFixed(3)}×xeFG% (R²=${fitR2.toFixed(3)})` : "",
         fitYAtX: mx => {
           const xVal = minX + ((mx - pad.l) / (w - pad.l - pad.r)) * spanX;
-          return yMap((fitA + fitB * xVal) - xVal);
+          return yMap(fitA + fitB * xVal);
         }
       };
 
       sqHits = [];
       const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
       ordered.forEach(p => {
-        const cx = xMap(p._sq), cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._sm)));
+        const cx = xMap(p._sq), cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._yVal)));
         const isHi = sqSelectedTids.has(p.tid);
         const col = isHi ? (p.tid === 0 ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : (p.tid === 0 ? "#38bdf8" : "#64748b");
         const r = isHi ? 5.5 : 3.4;
@@ -2201,7 +2209,9 @@
           return;
         }
         if (dOrg <= 10) {
-          document.getElementById("sq-tip").textContent = `Orange Dashed Line (0%): Actual eFG% = Expected xeFG% (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low, above = Hot SM).`;
+          document.getElementById("sq-tip").textContent = sqLineMeta.useBaseY
+            ? `Orange Dashed Line (0%): Equal to 25–26 Shot Making Baseline (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low vs own skill, above = Hot vs own skill).`
+            : `Orange Dashed Line (0%): Actual eFG% = Expected xeFG% (shaded band = ±${sqLineMeta.threshPct.toFixed(1)}% On-Pace zone; below = Buy-Low, above = Hot SM).`;
           return;
         }
       }
