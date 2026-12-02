@@ -1290,7 +1290,10 @@
                 <option value="buy_fit">Buy-Low vs Fitted Curve</option>
                 <option value="buy_base">Buy-Low vs 25–26 Baseline</option>
                 <option value="hot">Hot Shot-Making (Highest SM)</option>
-                <option value="sq">Best Shot Quality (xeFG%)</option>
+                <option value="sq">Best Shot Quality (Highest xeFG%)</option>
+                <option value="sq_lo">Toughest Shot Diet (Lowest xeFG%)</option>
+                <option value="open_hi">Most Open Looks (Highest Open%)</option>
+                <option value="open_lo">Most Contested (Lowest Open%)</option>
                 <option value="efg">Highest Actual eFG%</option>
               </select>
               <button type="button" onclick="toggleSqCompact()" id="btn-sq-compact" class="px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold" title="Toggle between compact columns and full shot-zone + defender-distance columns">Compact</button>
@@ -1375,6 +1378,10 @@
                 <option value="opener">More Open Looks (Highest Open% Δ)</option>
                 <option value="harder">Harder Shot Diet (Lowest xeFG% Δ)</option>
                 <option value="easier">Easier Shot Diet (Highest xeFG% Δ)</option>
+                <option value="open_hi">Highest 26–27 Open%</option>
+                <option value="open_lo">Lowest 26–27 Open%</option>
+                <option value="sq_hi">Easiest 26–27 Shot Diet (Highest xeFG%)</option>
+                <option value="sq_lo">Toughest 26–27 Shot Diet (Lowest xeFG%)</option>
                 <option value="sm_drop">Biggest SM Drop (vs 25–26)</option>
               </select>
               <div class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
@@ -2065,6 +2072,10 @@
         if (sortBy === "opener") return b._openD - a._openD;
         if (sortBy === "harder") return a._dietD - b._dietD;
         if (sortBy === "easier") return b._dietD - a._dietD;
+        if (sortBy === "open_hi") return b.open_pct - a.open_pct;
+        if (sortBy === "open_lo") return a.open_pct - b.open_pct;
+        if (sortBy === "sq_hi") return b._sq27 - a._sq27;
+        if (sortBy === "sq_lo") return a._sq27 - b._sq27;
         if (sortBy === "sm_drop") return (a._smD ?? 99) - (b._smD ?? 99);
         return a._openD - b._openD;
       });
@@ -2359,6 +2370,9 @@
         if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
         if (sortBy === "hot") return b._sm - a._sm;
         if (sortBy === "sq") return b._sq - a._sq;
+        if (sortBy === "sq_lo") return a._sq - b._sq;
+        if (sortBy === "open_hi") return (b.open_pct ?? -1) - (a.open_pct ?? -1);
+        if (sortBy === "open_lo") return (a.open_pct ?? 99) - (b.open_pct ?? 99);
         if (sortBy === "efg") return b._efg - a._efg;
         return a._sm - b._sm;
       });
