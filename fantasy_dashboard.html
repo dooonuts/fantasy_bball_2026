@@ -1362,7 +1362,7 @@
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="text-sm font-semibold">Year-over-Year Defense &amp; Shot Diet Shifts (2025–26 → 2026–27)</h2>
+              <h2 class="text-sm font-semibold">Year-over-Year Defense &amp; Shot Diet Shifts (2025–26 → 2026–27) <button type="button" onclick="openSqInfoModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] ml-1" title="Methodology &amp; caveats">ⓘ</button></h2>
               <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Shows only players with 2025–26 tracking &amp; shot-chart data. Compares how tightly defenses guard them (Open% Δ) vs. how their shot difficulty shifted (ShotChart+Action xeFG% Δ).</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -1999,7 +1999,9 @@
           <div>• <strong>Defender-Distance Gradient:</strong> League-wide eFG% climbs ~9% from <code>0–2 ft</code> (<code>~48.7–49.8%</code>) to <code>6+ ft</code> (<code>~57.7–58.8%</code>) in both seasons.</div>
         </div>
         <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
-          <div class="font-semibold text-amber-400">Data &amp; Sample-Size Caveats</div>
+          <div class="font-semibold text-amber-400">Data, Defender-Distance &amp; Sample-Size Caveats</div>
+          <div>• <strong>Position / Rim Bias in Open%:</strong> Raw <code>Open% (4+ft)</code> is unadjusted for shot location. Rim finishers live in <code>0–4 ft</code> paint traffic (low <code>Open%</code>), while perimeter/relocation shooters naturally get more <code>4+ ft</code> space (e.g., Steph Curry at <code>~58%</code> Open% despite heavy attention). In <code>Combined xeFG%</code>, <code>contest_adj</code> separates 2PT vs. 3PT splits, though not rim vs. midrange within 2PT.</div>
+          <div>• <strong>Release-Point Measurement:</strong> NBA tracking measures closest-defender distance <em>at shot release</em>, not defender speed or trailing coverage. Off-screen relocation 3s and deep pull-ups often register as <code>4–6 ft (Open)</code> even when a defender is chasing hard—<code>ShotChart+Action</code> partially captures this via <code>ACTION_TYPE</code> and distance.</div>
           <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
           <div>• <strong>Time Windows (L7 / L15 / L30):</strong> Only <code>Actual eFG%</code> updates to the selected window (via ESPN splits); <code>xeFG%</code> remains the season-to-date shot-diet baseline.</div>
           <div>• <strong>Small-Sample Noise:</strong> Single-game and small-sample shooting variance is high—use <code>Min FGA ≥ 100–150</code> for reliable Buy-Low / Sell-High signals.</div>
