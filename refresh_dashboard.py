@@ -1191,9 +1191,11 @@ def build_and_inject(write_outputs=True):
     sos_standings = build_sos(teams_act10)
     sos_standings_ht = build_sos(teams_ht)
 
+    sq_updated = {}
     sq_by_name = {}
     sq_path = os.path.join(ROOT, "shot_quality.json")
     if os.path.exists(sq_path):
+        sq_updated["loc"] = datetime.datetime.fromtimestamp(os.path.getmtime(sq_path)).strftime("%Y-%m-%d %H:%M")
         with open(sq_path) as f:
             for sp in json.load(f).get("players", []):
                 sq_by_name[norm_name(sp["name"])] = sp
@@ -1215,6 +1217,7 @@ def build_and_inject(write_outputs=True):
 
     def_shots_path = os.path.join(ROOT, "nba_defender_shots.json")
     if os.path.exists(def_shots_path):
+        sq_updated["def"] = datetime.datetime.fromtimestamp(os.path.getmtime(def_shots_path)).strftime("%Y-%m-%d %H:%M")
         with open(def_shots_path) as f:
             raw_def_shots = json.load(f)
         buckets = ["0-2 Feet - Very Tight", "2-4 Feet - Tight", "4-6 Feet - Open", "6+ Feet - Wide Open"]
@@ -1291,6 +1294,7 @@ def build_and_inject(write_outputs=True):
             "stds": {c: round(act_stds[c], 4) for c in CATS},
         },
         "players": players_out,
+        "sq_updated": sq_updated,
         "proj_source": os.environ.get("HT_SOURCE", "ros"),
     }
     if not write_outputs:

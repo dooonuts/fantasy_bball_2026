@@ -1256,7 +1256,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-semibold">Shot Quality (xeFG%) vs. Actual eFG% (PBPStats 2026–27)</h2>
-              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above the diagonal = making tougher shots than expected (+Shot Making); below the diagonal = underperforming shot quality (Buy-Low candidates).</p>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above the diagonal = making tougher shots than expected (+Shot Making); below the diagonal = underperforming shot quality (Buy-Low candidates). <span id="sq-updated" class="font-mono text-[11px] ml-1"></span></p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
@@ -1873,6 +1873,14 @@
       if (th1 && th2 && th3) {
         if (useDef) { th1.textContent = "Open% (4+ft)"; th2.textContent = "Tight% (<4ft)"; th3.textContent = "Loc xeFG%"; }
         else { th1.textContent = "Rim%"; th2.textContent = "Mid%"; th3.textContent = "3P%"; }
+      }
+      const updEl = document.getElementById("sq-updated");
+      if (updEl) {
+        const u = DATA.sq_updated || {};
+        const parts = [];
+        if (u.def) parts.push(`NBA Def: ${u.def}`);
+        if (u.loc) parts.push(`PBPStats: ${u.loc}`);
+        updEl.textContent = parts.length ? `(Last pulled — ${parts.join(" · ")})` : "";
       }
 
       const getWinStats = p => {
