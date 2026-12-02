@@ -1215,6 +1215,14 @@ def build_and_inject(write_outputs=True):
                 p["sm_26"] = sp["sm_26"]
                 p["fga_26"] = sp["fga_26"]
 
+    sc_by_name = {}
+    sc_path = os.path.join(ROOT, "shotchart_sq.json")
+    if os.path.exists(sc_path):
+        sq_updated["sc"] = datetime.datetime.fromtimestamp(os.path.getmtime(sc_path)).strftime("%Y-%m-%d %H:%M")
+        with open(sc_path) as f:
+            for sp in json.load(f).get("players", []):
+                sc_by_name[norm_name(sp["name"])] = sp
+
     def_shots_path = os.path.join(ROOT, "nba_defender_shots.json")
     if os.path.exists(def_shots_path):
         sq_updated["def"] = datetime.datetime.fromtimestamp(os.path.getmtime(def_shots_path)).strftime("%Y-%m-%d %H:%M")
@@ -1289,6 +1297,18 @@ def build_and_inject(write_outputs=True):
                     p["comb_sm"] = round(p["efg"] - comb_sq, 4)
                     p["comb_sq_lin"] = comb_sq_lin
                     p["comb_sm_lin"] = round(p["efg"] - comb_sq_lin, 4)
+                scp = sc_by_name.get(norm_name(p["name"]))
+                if scp:
+                    p["sc_sq"] = scp["sq"]
+                    p["sc_efg"] = scp["efg"]
+                    p["sc_sm"] = scp["sm"]
+                    p["sc_fga"] = scp["fga"]
+                    def _logit_sc(val):
+                        val = max(0.05, min(0.95, float(val)))
+                        return math.log(val / (1.0 - val))
+                    sc_comb_logit = _logit_sc(scp["sq"]) + (_logit_sc(def_sq) - _logit_sc(base_2p3p))
+                    p["comb_sc_sq"] = round(1.0 / (1.0 + math.exp(-sc_comb_logit)), 4)
+                    p["comb_sc_sm"] = round(scp["efg"] - p["comb_sc_sq"], 4)
 
     data = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),

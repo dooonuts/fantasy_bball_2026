@@ -1263,7 +1263,9 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
-                <option value="comb" selected>Combined (Log-Odds)</option>
+                <option value="sc_comb" selected>Combined (ShotChart+Action + Def)</option>
+                <option value="sc">ShotChart (+Action + EOQ3)</option>
+                <option value="comb">Combined (PBPStats + Def)</option>
                 <option value="comb_lin">Combined (Linear)</option>
                 <option value="def">Defender Dist (NBA)</option>
                 <option value="loc">Shot Location (PBPStats)</option>
@@ -1953,7 +1955,7 @@
       sqSelectedTids = new Set([myTeamId]);
       const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
-      setVal("sq-source", "comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
+      setVal("sq-source", "sc_comb"); setVal("sq-window", "season"); setVal("sq-filter", "all");
       setVal("sq-sort", "buy"); setVal("sq-minfga", "100"); setVal("sq-thresh", "4"); setVal("sq-sig-mode", "base"); setVal("sq-search", "");
       setChk("sq-show-band", true); setChk("sq-show-fit", true); setChk("sq-show-labels", true);
       renderShotQuality();
@@ -1977,11 +1979,13 @@
       const canvas = document.getElementById("sq-canvas");
       if (!tbody) return;
       populateSqChips();
-      const src = document.getElementById("sq-source")?.value || "comb";
-      const useComb = (src === "comb" || src === "comb_lin") && DATA.players.some(p => p.comb_sq != null);
+      const src = document.getElementById("sq-source")?.value || "sc_comb";
+      const useScComb = src === "sc_comb" && DATA.players.some(p => p.comb_sc_sq != null);
+      const useSc = src === "sc" && DATA.players.some(p => p.sc_sq != null);
+      const useComb = (src === "comb" || src === "comb_lin" || (src === "sc_comb" && !useScComb)) && DATA.players.some(p => p.comb_sq != null);
       const useCombLin = src === "comb_lin" && DATA.players.some(p => p.comb_sq_lin != null);
-      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin") && !useComb)) && DATA.players.some(p => p.def_sq != null);
-      const hasDefCols = useComb || useDef;
+      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin" || src === "sc_comb") && !useComb && !useScComb)) && DATA.players.some(p => p.def_sq != null);
+      const hasDefCols = useScComb || useComb || useDef;
       const win = document.getElementById("sq-window")?.value || "season";
       const filt = document.getElementById("sq-filter")?.value || "all";
       const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
@@ -2015,7 +2019,7 @@
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
           ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
-          <th class="py-2 px-2 text-right">${useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
+          <th class="py-2 px-2 text-right">${useScComb || useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
           ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
           ${showDefExtra ? `<th class="py-2 px-2 text-right">0–2ft%</th><th class="py-2 px-2 text-right">2–4ft%</th><th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
           <th class="py-2 px-3 text-center font-sans">Signal</th>
@@ -2031,9 +2035,11 @@
       }
 
       const getWinStats = p => {
-        const sqBase = useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq));
+        const sqBase = useScComb ? p.comb_sc_sq : (useSc ? p.sc_sq : (useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq))));
         if (win === "season") {
           const rawFg = p.act_s ? p.act_s[2] : null;
+          if (useScComb) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.comb_sc_sq };
+          if (useSc) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.sc_sq };
           if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
           return useDef
             ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
@@ -2114,7 +2120,7 @@
         const defBucketMid = hasDefCols && !sqCompact
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
           : "";
-        const c3 = useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
+        const c3 = useScComb || useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
         const extraCols = showLocExtra
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
           : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
@@ -2173,7 +2179,7 @@
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
-      ctx.textAlign = "center"; ctx.fillText(useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")), (pad.l + w - pad.r) / 2, h - 6);
+      ctx.textAlign = "center"; ctx.fillText(useScComb ? "Combined Expected eFG% (ShotChart+Action + Def)" : (useSc ? "ShotChart Logistic xeFG% (Zone+Dist+Action+EOQ3)" : (useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")))), (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
