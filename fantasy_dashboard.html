@@ -1259,7 +1259,7 @@
                 <h2 class="text-sm font-semibold">Shot Quality (xeFG%) vs. Actual eFG% (PBPStats 2026–27)</h2>
                 <button type="button" onclick="document.getElementById('sq-info-box').classList.toggle('hidden')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="How Shot Quality and Shot Making are calculated">ⓘ How it's calculated</button>
               </div>
-              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above the diagonal = making tougher shots than expected (+Shot Making); below the diagonal = underperforming shot quality (Buy-Low candidates). <span id="sq-updated" class="font-mono text-[11px] ml-1"></span></p>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above 0% = making tougher shots than expected (+Shot Making); below 0% = underperforming shot quality (bottom-right = easy looks, missed shots = Buy-Low). <span id="sq-updated" class="font-mono text-[11px] ml-1"></span></p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
@@ -2057,53 +2057,49 @@
       ctx.clearRect(0, 0, w, h);
       if (!rows.length) return;
 
-      const xVals = rows.map(p => p._sq), yVals = rows.map(p => p._efg);
-      const minV = Math.max(0.25, Math.min(...xVals, ...yVals) - 0.02);
-      const maxV = Math.min(0.85, Math.max(...xVals, ...yVals) + 0.02);
-      const span = (maxV - minV) || 0.1;
-      const xMap = v => pad.l + ((v - minV) / span) * (w - pad.l - pad.r);
-      const yMap = v => h - pad.b - ((v - minV) / span) * (h - pad.t - pad.b);
+      const xVals = rows.map(p => p._sq), yVals = rows.map(p => p._sm);
+      const minX = Math.max(0.35, Math.min(...xVals) - 0.015);
+      const maxX = Math.min(0.75, Math.max(...xVals) + 0.015);
+      const spanX = (maxX - minX) || 0.1;
+      const maxAbsY = Math.max(thresh + 0.02, Math.min(0.25, Math.max(...yVals.map(Math.abs)) + 0.02));
+      const minY = -maxAbsY, maxY = maxAbsY, spanY = 2 * maxAbsY;
+      const xMap = v => pad.l + ((v - minX) / spanX) * (w - pad.l - pad.r);
+      const yMap = v => h - pad.b - ((v - minY) / spanY) * (h - pad.t - pad.b);
 
       ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.globalAlpha = 0.45;
       for (let i = 0; i <= 4; i++) {
-        const v = minV + (span * i) / 4;
-        const gx = xMap(v), gy = yMap(v);
+        const vx = minX + (spanX * i) / 4;
+        const vy = minY + (spanY * i) / 4;
+        const gx = xMap(vx), gy = yMap(vy);
         ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, h - pad.b); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(w - pad.r, gy); ctx.stroke();
         ctx.fillStyle = muted; ctx.font = "10px monospace"; ctx.globalAlpha = 0.9;
-        ctx.textAlign = "center"; ctx.fillText(pct(v), gx, h - pad.b + 14);
-        ctx.textAlign = "right"; ctx.fillText(pct(v), pad.l - 6, gy + 3);
+        ctx.textAlign = "center"; ctx.fillText(pct(vx), gx, h - pad.b + 14);
+        ctx.textAlign = "right"; ctx.fillText(`${vy >= 0 ? "+" : ""}${(vy * 100).toFixed(0)}%`, pad.l - 6, gy + 3);
         ctx.globalAlpha = 0.45;
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
       ctx.textAlign = "center"; ctx.fillText(useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)", (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${win === "season" ? "Season" : win.toUpperCase()} Actual eFG%`, 0, 0); ctx.restore();
+      ctx.fillText(`${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
-      // y = x expected line + optional ±thresh band
+      // Horizontal 0% expected line + optional ±thresh band
       if (showBand) {
+        const yTop = yMap(thresh), yBot = yMap(-thresh);
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b);
-        ctx.clip();
-        ctx.beginPath();
-        ctx.moveTo(xMap(minV), yMap(minV + thresh));
-        ctx.lineTo(xMap(maxV), yMap(maxV + thresh));
-        ctx.lineTo(xMap(maxV), yMap(maxV - thresh));
-        ctx.lineTo(xMap(minV), yMap(minV - thresh));
-        ctx.closePath();
-        ctx.fillStyle = "#f59e0b"; ctx.globalAlpha = 0.08; ctx.fill();
+        ctx.fillStyle = "#f59e0b"; ctx.globalAlpha = 0.08;
+        ctx.fillRect(pad.l, yTop, w - pad.l - pad.r, yBot - yTop);
         ctx.restore();
       }
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.75;
-      ctx.beginPath(); ctx.moveTo(xMap(minV), yMap(minV)); ctx.lineTo(xMap(maxV), yMap(maxV)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad.l, yMap(0)); ctx.lineTo(w - pad.r, yMap(0)); ctx.stroke();
       ctx.restore();
 
       sqHits = [];
       const ordered = [...rows].sort((a, b) => (sqSelectedTids.has(a.tid) ? 1 : 0) - (sqSelectedTids.has(b.tid) ? 1 : 0));
       ordered.forEach(p => {
-        const cx = xMap(p._sq), cy = yMap(p._efg);
+        const cx = xMap(p._sq), cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._sm)));
         const isHi = sqSelectedTids.has(p.tid);
         const col = isHi ? (p.tid === 0 ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : (p.tid === 0 ? "#38bdf8" : "#64748b");
         const r = isHi ? 5.5 : 3.4;
