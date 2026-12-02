@@ -1363,6 +1363,7 @@
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="yoy-filter" onchange="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
                 <option value="all">All Returning Players</option>
+                <option value="chips">Selected Team Chips</option>
                 <option value="ddt">My Team (DDT)</option>
                 <option value="fa">Free Agents</option>
                 <option value="ros">Rostered Only</option>
@@ -1381,6 +1382,7 @@
               <input id="yoy-search" type="text" placeholder="Filter player..." oninput="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
             </div>
           </div>
+          <div id="yoy-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <canvas id="yoy-canvas" class="w-full cursor-pointer" style="height:360px"></canvas>
           <div id="yoy-tip" class="text-xs min-h-[18px] text-[var(--muted-foreground)] font-mono"></div>
         </div>
@@ -1997,10 +1999,32 @@
     }
 
     let yoyHits = [];
+    let yoySelectedTids = new Set();
+    let yoyChipsReady = false;
+    function toggleYoyTeam(tid) {
+      if (yoySelectedTids.has(tid)) yoySelectedTids.delete(tid);
+      else yoySelectedTids.add(tid);
+      renderYoyDefenseDiet();
+    }
+    function populateYoyChips() {
+      const wrap = document.getElementById("yoy-team-chips");
+      if (!wrap) return;
+      if (!yoyChipsReady) { yoySelectedTids.add(myTeamId); yoyChipsReady = true; }
+      const teams = [...(DATA.teams_ht || [])].sort((a, b) => a.abbrev.localeCompare(b.abbrev));
+      const chips = [{ id: 0, abbrev: "FA" }, ...teams];
+      const filt = document.getElementById("yoy-filter")?.value || "all";
+      const onlyChips = filt === "chips";
+      wrap.innerHTML = `<span class="text-[var(--muted-foreground)] mr-1">Highlight:</span>` + chips.map(t => {
+        const on = yoySelectedTids.has(t.id);
+        const col = t.id === 0 ? "#38bdf8" : getBoxTeamColor(t.id, "#10b981");
+        return `<button type="button" onclick="toggleYoyTeam(${t.id})" class="px-2 py-0.5 rounded border text-[11px] font-mono transition" style="${on ? `border-color:${col};background:${col}22;color:${col};font-weight:700` : "border-color:var(--border);color:var(--muted-foreground)"}">${escHtml(t.abbrev)}</button>`;
+      }).join("") + `<button type="button" onclick="const f=document.getElementById('yoy-filter');if(f){f.value=f.value==='chips'?'all':'chips';renderYoyDefenseDiet();}" class="ml-2 px-2 py-0.5 rounded border text-[11px] font-sans transition" style="${onlyChips ? "border-color:var(--primary);background:var(--primary);color:var(--primary-foreground);font-weight:700" : "border-color:var(--border);color:var(--muted-foreground)"}">${onlyChips ? "Showing Selected Only ✕" : "Filter Table to Selected"}</button>`;
+    }
     function renderYoyDefenseDiet() {
       const tbody = document.getElementById("yoy-tbody");
       const canvas = document.getElementById("yoy-canvas");
       if (!tbody) return;
+      populateYoyChips();
       const filt = document.getElementById("yoy-filter")?.value || "all";
       const sortBy = document.getElementById("yoy-sort")?.value || "tighter";
       const minFga = Number(document.getElementById("yoy-minfga")?.value ?? 100);
@@ -2020,7 +2044,8 @@
         };
       }).filter(Boolean);
 
-      if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
+      if (filt === "chips") rows = rows.filter(p => yoySelectedTids.has(p.tid));
+      else if (filt === "ddt") rows = rows.filter(p => p.tid === myTeamId);
       else if (filt === "fa") rows = rows.filter(p => p.tid === 0);
       else if (filt === "ros") rows = rows.filter(p => p.tid > 0);
       if (q) rows = rows.filter(p => p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q));
@@ -2110,19 +2135,19 @@
       ctx.globalAlpha = 1;
 
       yoyHits = [];
-      const ordered = [...rows].sort((a, b) => (a.tid === myTeamId ? 1 : 0) - (b.tid === myTeamId ? 1 : 0));
+      const ordered = [...rows].sort((a, b) => (yoySelectedTids.has(a.tid) ? 1 : 0) - (yoySelectedTids.has(b.tid) ? 1 : 0));
       ordered.forEach(p => {
         const cx = Math.max(pad.l + 4, Math.min(w - pad.r - 4, xMap(p._dietD)));
         const cy = Math.max(pad.t + 4, Math.min(h - pad.b - 4, yMap(p._openD)));
-        const isDDT = p.tid === myTeamId, isFA = p.tid === 0;
-        const col = isDDT ? "#10b981" : (isFA ? "#38bdf8" : "#64748b");
+        const isSel = yoySelectedTids.has(p.tid), isFA = p.tid === 0;
+        const col = isSel ? (isFA ? "#38bdf8" : getBoxTeamColor(p.tid, "#10b981")) : "#64748b";
         yoyHits.push({ x: cx, y: cy, p });
-        ctx.beginPath(); ctx.arc(cx, cy, isDDT ? 5.5 : 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = col; ctx.globalAlpha = isDDT ? 0.95 : (isFA ? 0.65 : 0.4); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, isSel ? 5.5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.globalAlpha = isSel ? 0.95 : 0.35; ctx.fill();
         ctx.globalAlpha = 1;
-        if (isDDT) {
+        if (isSel) {
           ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke();
-          ctx.fillStyle = "#10b981"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
+          ctx.fillStyle = col; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left";
           ctx.fillText(p.name.split(" ").slice(-1)[0], cx + 7, cy + 3);
         }
       });
