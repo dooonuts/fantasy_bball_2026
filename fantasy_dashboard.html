@@ -2196,8 +2196,14 @@
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
       // Directional axis cue labels along X and Y (adapts to selected source & Y-basis)
-      const xCueL = (useScComb || useComb) ? "← Tougher locations / tighter defense" : (useDef ? "← Tighter defender contest" : "← Tougher shot locations / types");
-      const xCueR = (useScComb || useComb) ? "Easier locations / more open →" : (useDef ? "More open looks →" : "Easier shot locations / rim looks →");
+      const xCueL = useScComb ? "← Tougher locations & actions / tighter defense"
+        : (useComb ? "← Tougher locations / tighter defense"
+          : (useDef ? "← Tighter defender contest"
+            : (useSc ? "← Tougher shot locations & actions" : "← Tougher shot locations")));
+      const xCueR = useScComb ? "Easier locations & actions / more open →"
+        : (useComb ? "Easier locations / more open →"
+          : (useDef ? "More open looks →"
+            : (useSc ? "Easier shot locations & actions →" : "Easier shot locations / rim looks →")));
       ctx.save();
       ctx.font = "10px sans-serif"; ctx.globalAlpha = 0.85;
       ctx.fillStyle = "#f59e0b"; ctx.textAlign = "left";
