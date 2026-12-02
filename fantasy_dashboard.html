@@ -1299,12 +1299,12 @@
           </div>
           <div class="flex flex-wrap items-center gap-4 text-xs pt-1 border-t border-[var(--border)]/60">
             <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
-              <span>Min FGA: <strong id="sq-minfga-val" class="text-[var(--foreground)] font-mono">100</strong></span>
-              <input id="sq-minfga" type="range" min="0" max="250" step="10" value="100" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+              <span>Min FGA: <strong id="sq-minfga-val" class="inline-block w-8 text-right tabular-nums text-[var(--foreground)] font-mono">100</strong></span>
+              <input id="sq-minfga" type="range" min="0" max="250" step="10" value="100" oninput="scheduleSqRender()" onchange="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
             </label>
             <label class="inline-flex items-center gap-2 text-[var(--muted-foreground)]">
-              <span>Signal ±Δ: <strong id="sq-thresh-val" class="text-[var(--foreground)] font-mono">4.0%</strong></span>
-              <input id="sq-thresh" type="range" min="2" max="10" step="0.5" value="4" oninput="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
+              <span>Signal ±Δ: <strong id="sq-thresh-val" class="inline-block w-10 text-right tabular-nums text-[var(--foreground)] font-mono">4.0%</strong></span>
+              <input id="sq-thresh" type="range" min="2" max="10" step="0.5" value="4" oninput="scheduleSqRender()" onchange="renderShotQuality()" class="w-24 accent-[var(--primary)]" />
             </label>
             <select id="sq-sig-mode" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold" title="Choose whether Y-axis & Signal Δ are relative to 25-26 Baseline or general 0% Expected">
               <option value="base" selected>Δ vs 25–26 Base</option>
@@ -1376,8 +1376,8 @@
                 <option value="sm_drop">Biggest SM Drop (vs 25–26)</option>
               </select>
               <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
-                <span>Min FGA: <strong id="yoy-minfga-val" class="text-[var(--foreground)] font-mono">100</strong></span>
-                <input id="yoy-minfga" type="range" min="20" max="250" step="10" value="100" oninput="renderYoyDefenseDiet()" class="w-24 accent-[var(--primary)]" />
+                <span>Min FGA: <strong id="yoy-minfga-val" class="inline-block w-8 text-right tabular-nums text-[var(--foreground)] font-mono">100</strong></span>
+                <input id="yoy-minfga" type="range" min="20" max="250" step="10" value="100" oninput="scheduleYoyRender()" onchange="renderYoyDefenseDiet()" class="w-24 accent-[var(--primary)]" />
               </label>
               <input id="yoy-search" type="text" placeholder="Filter player..." oninput="renderYoyDefenseDiet()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] w-36" />
             </div>
@@ -2001,6 +2001,14 @@
     let yoyHits = [];
     let yoySelectedTids = new Set();
     let yoyChipsReady = false;
+    let yoyRenderTimer = null;
+    function scheduleYoyRender() {
+      const mfEl = document.getElementById("yoy-minfga-val");
+      const inp = document.getElementById("yoy-minfga");
+      if (mfEl && inp) mfEl.textContent = String(inp.value);
+      clearTimeout(yoyRenderTimer);
+      yoyRenderTimer = setTimeout(() => renderYoyDefenseDiet(), 40);
+    }
     function toggleYoyTeam(tid) {
       if (yoySelectedTids.has(tid)) yoySelectedTids.delete(tid);
       else yoySelectedTids.add(tid);
@@ -2171,6 +2179,15 @@
     let sqSelectedTids = new Set();
     let sqChipsReady = false;
     let sqCompact = true;
+    let sqRenderTimer = null;
+    function scheduleSqRender() {
+      const mfEl = document.getElementById("sq-minfga-val"), mfInp = document.getElementById("sq-minfga");
+      if (mfEl && mfInp) mfEl.textContent = String(mfInp.value);
+      const thEl = document.getElementById("sq-thresh-val"), thInp = document.getElementById("sq-thresh");
+      if (thEl && thInp) thEl.textContent = `${Number(thInp.value).toFixed(1)}%`;
+      clearTimeout(sqRenderTimer);
+      sqRenderTimer = setTimeout(() => renderShotQuality(), 40);
+    }
     function toggleSqCompact() {
       sqCompact = !sqCompact;
       const b = document.getElementById("btn-sq-compact");
