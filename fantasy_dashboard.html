@@ -1257,7 +1257,7 @@
             <div>
               <div class="flex items-center gap-2">
                 <h2 class="text-sm font-semibold">Shot Quality (xeFG%) vs. Actual eFG% (PBPStats 2026–27)</h2>
-                <button type="button" onclick="document.getElementById('sq-info-box').classList.toggle('hidden')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="How Shot Quality and Shot Making are calculated">ⓘ How it's calculated</button>
+                <button type="button" onclick="openSqInfoModal()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="How Shot Quality and Shot Making are calculated">ⓘ How it's calculated</button>
               </div>
               <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Above 0% = making tougher shots than expected (+Shot Making); below 0% = underperforming shot quality (bottom-right = easy looks, missed shots = Buy-Low). <span id="sq-updated" class="font-mono text-[11px] ml-1"></span></p>
             </div>
@@ -1313,14 +1313,6 @@
               <input id="sq-show-labels" type="checkbox" checked onchange="renderShotQuality()" class="accent-[var(--primary)]" />
               <span>Labels</span>
             </label>
-          </div>
-          <div id="sq-info-box" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)]/70 p-3 text-xs space-y-1.5 text-[var(--muted-foreground)]">
-            <div class="font-semibold text-[var(--foreground)]">How Shot Quality &amp; Shot Making Are Calculated</div>
-            <div><strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (<code>lg_2PT_b</code>) and 3PT eFG% (<code>1.5 × lg_3PT_b</code>), then weight by the player's own shot diet: <code class="text-[var(--foreground)]">def_sq = Σ(FG2A_b · lg_2PT_b + FG3A_b · lg_3eFG_b) / Σ(FG2A_b + FG3A_b)</code>.</div>
-            <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code>.</div>
-            <div><strong class="text-[var(--foreground)]">3. Combined (Loc + Def):</strong> <code class="text-[var(--foreground)]">comb_sq = loc_sq + (def_sq − base_2p3p)</code> adds the pure defender-contest residual onto shot location without double-counting 2PT/3PT mix.</div>
-            <div><strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong> <code class="text-[var(--foreground)]">eFG% = FG% + (0.5 × 3PM) / FGA</code> (computed per window for Season/L30/L15/L7). <code class="text-[var(--foreground)]">Shot Making = Actual eFG% − xeFG%</code>.</div>
-            <div><strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> <code class="text-[var(--foreground)]">vs Base = SM_window − SM_25–26</code> adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low.</div>
           </div>
           <div id="sq-team-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <canvas id="sq-canvas" class="w-full cursor-pointer" style="height:380px"></canvas>
@@ -1890,6 +1882,23 @@
       if (st === "sq") renderShotQuality();
     }
 
+    function openSqInfoModal() {
+      const modal = document.getElementById("player-modal"), body = document.getElementById("pm-body");
+      if (!modal || !body) return;
+      body.innerHTML = `<div class="space-y-3 text-xs text-[var(--muted-foreground)]">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h3 class="text-sm font-bold text-[var(--foreground)]">How Shot Quality &amp; Shot Making Are Calculated</h3>
+          <button type="button" onclick="closePlayerModal()" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]">Close</button>
+        </div>
+        <div><strong class="text-[var(--foreground)]">1. Defender-Adjusted xeFG% (NBA Tracking):</strong> Across the 4 closest-defender buckets (<code>0–2 ft</code>, <code>2–4 ft</code>, <code>4–6 ft</code>, <code>6+ ft</code>), compute league-average 2PT FG% (<code>lg_2PT_b</code>) and 3PT eFG% (<code>1.5 × lg_3PT_b</code>), then weight by the player's own shot diet:<br><code class="text-[var(--foreground)]">def_sq = Σ(FG2A_b · lg_2PT_b + FG3A_b · lg_3eFG_b) / Σ(FG2A_b + FG3A_b)</code></div>
+        <div><strong class="text-[var(--foreground)]">2. Location xeFG% (PBPStats):</strong> Play-by-play shot-zone expected eFG% across <code>AtRim</code>, <code>ShortMid</code>, <code>LongMid</code>, <code>Corner3</code>, and <code>Arc3</code>.</div>
+        <div><strong class="text-[var(--foreground)]">3. Combined (Loc + Def):</strong> <code class="text-[var(--foreground)]">comb_sq = loc_sq + (def_sq − base_2p3p)</code> adds the pure defender-contest residual onto shot location without double-counting 2PT/3PT mix.</div>
+        <div><strong class="text-[var(--foreground)]">4. Actual eFG% &amp; Shot Making (Δ):</strong> <code class="text-[var(--foreground)]">eFG% = FG% + (0.5 × 3PM) / FGA</code> (computed per window for Season/L30/L15/L7). <code class="text-[var(--foreground)]">Shot Making = Actual eFG% − xeFG%</code>.</div>
+        <div><strong class="text-[var(--foreground)]">5. 25–26 Baseline &amp; vs Base (Δ):</strong> <code class="text-[var(--foreground)]">vs Base = SM_window − SM_25–26</code> adjusts for habitual tough-shot makers (e.g., Steph Curry) so only true slumps relative to their own skill flag as Buy-Low.</div>
+        <div><strong class="text-[var(--foreground)]">6. WLS Regression Fit:</strong> Fits <code>Actual eFG% = α + β · xeFG%</code> weighted by FGA across the filtered player pool; <code>Buy-Low vs Fitted Curve</code> ranks by residual <code>Actual eFG% − (α + β · xeFG%)</code>.</div>
+      </div>`;
+      modal.classList.remove("hidden");
+    }
     let sqHits = [];
     let sqSelectedTids = new Set();
     let sqChipsReady = false;
@@ -1962,11 +1971,11 @@
           <th class="py-2 px-3 text-left font-sans">Player</th>
           <th class="py-2 px-2 text-left">Team</th>
           <th class="py-2 px-2 text-right">FGA</th>
-          <th class="py-2 px-2 text-right" title="Expected eFG% given combined/defender/location shot quality">Shot Qual (xeFG%) ⓘ</th>
-          <th class="py-2 px-2 text-right" title="eFG% = FG% + (0.5 × 3PM) / FGA">Actual eFG% ⓘ</th>
-          <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) ⓘ</th>
-          <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM ⓘ</th>
-          <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) ⓘ</th>
+          <th class="py-2 px-2 text-right" title="Expected eFG% given combined/defender/location shot quality">Shot Qual (xeFG%) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="eFG% = FG% + (0.5 × 3PM) / FGA">Actual eFG% <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="Shot Making = Actual eFG% − xeFG%">Shot Making (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="2025–26 full-season Shot Making baseline (eFG% − xeFG%)">25–26 SM <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
+          <th class="py-2 px-2 text-right" title="SM_window − SM_25–26 (positive = hotter than own baseline; negative = buy-low slump)">vs Base (Δ) <button type="button" onclick="openSqInfoModal()" class="hover:text-[var(--primary)]">ⓘ</button></th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
           ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
