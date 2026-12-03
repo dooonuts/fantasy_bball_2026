@@ -1265,9 +1265,11 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="sq-source" onchange="renderShotQuality()" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">
-                <option value="sc_comb" selected>Combined (ShotChart+Action + Def)</option>
+                <option value="sc_comb" selected>Combined (ShotChart+Action + Adj Open%)</option>
+                <option value="sc_comb_raw">Combined (ShotChart+Action + Raw Open%)</option>
                 <option value="sc">ShotChart (+Action + EOQ3)</option>
-                <option value="comb">Combined (PBPStats + Def)</option>
+                <option value="comb">Combined (PBPStats + Adj Open%)</option>
+                <option value="comb_raw">Combined (PBPStats + Raw Open%)</option>
                 <option value="comb_lin">Combined (Linear)</option>
                 <option value="def">Defender Dist (NBA)</option>
                 <option value="loc">Shot Location (PBPStats)</option>
@@ -1290,7 +1292,10 @@
                 <option value="buy_fit">Buy-Low vs Fitted Curve</option>
                 <option value="buy_base">Buy-Low vs 25–26 Baseline</option>
                 <option value="hot">Hot Shot-Making (Highest SM)</option>
-                <option value="sq">Best Shot Quality (xeFG%)</option>
+                <option value="sq">Best Shot Quality (Highest xeFG%)</option>
+                <option value="sq_lo">Toughest Shot Diet (Lowest xeFG%)</option>
+                <option value="open_hi">Most Open Looks (Highest Open%)</option>
+                <option value="open_lo">Most Contested (Lowest Open%)</option>
                 <option value="efg">Highest Actual eFG%</option>
               </select>
               <button type="button" onclick="toggleSqCompact()" id="btn-sq-compact" class="px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] font-semibold" title="Toggle between compact columns and full shot-zone + defender-distance columns">Compact</button>
@@ -1359,7 +1364,7 @@
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="text-sm font-semibold">Year-over-Year Defense &amp; Shot Diet Shifts (2025–26 → 2026–27)</h2>
+              <h2 class="text-sm font-semibold">Year-over-Year Defense &amp; Shot Diet Shifts (2025–26 → 2026–27) <button type="button" onclick="openSqInfoModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] ml-1" title="Methodology &amp; caveats">ⓘ</button></h2>
               <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Shows only players with 2025–26 tracking &amp; shot-chart data. Compares how tightly defenses guard them (Open% Δ) vs. how their shot difficulty shifted (ShotChart+Action xeFG% Δ).</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -1375,6 +1380,10 @@
                 <option value="opener">More Open Looks (Highest Open% Δ)</option>
                 <option value="harder">Harder Shot Diet (Lowest xeFG% Δ)</option>
                 <option value="easier">Easier Shot Diet (Highest xeFG% Δ)</option>
+                <option value="open_hi">Highest 26–27 Open%</option>
+                <option value="open_lo">Lowest 26–27 Open%</option>
+                <option value="sq_hi">Easiest 26–27 Shot Diet (Highest xeFG%)</option>
+                <option value="sq_lo">Toughest 26–27 Shot Diet (Lowest xeFG%)</option>
                 <option value="sm_drop">Biggest SM Drop (vs 25–26)</option>
               </select>
               <div class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
@@ -1992,7 +2001,9 @@
           <div>• <strong>Defender-Distance Gradient:</strong> League-wide eFG% climbs ~9% from <code>0–2 ft</code> (<code>~48.7–49.8%</code>) to <code>6+ ft</code> (<code>~57.7–58.8%</code>) in both seasons.</div>
         </div>
         <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-[11px]">
-          <div class="font-semibold text-amber-400">Data &amp; Sample-Size Caveats</div>
+          <div class="font-semibold text-amber-400">Data, Defender-Distance &amp; Sample-Size Caveats</div>
+          <div>• <strong>Position / Rim Bias in Open% (Factored into Combined xeFG%):</strong> Raw <code>Open% (4+ft)</code> is unadjusted for shot location (rim finishers live in <code>0–4 ft</code> paint traffic while perimeter shooters get more <code>4+ ft</code> space). To make <code>Combined xeFG%</code> and <code>Contest Δ</code> reflect <em>relative</em> defensive attention, we subtract each player's expected <code>contest_logit</code> given their <code>Rim% / Mid% / 3P%</code> mix (hover <code>Open%</code> to see <code>Rel Open%</code> vs. shot profile).</div>
+          <div>• <strong>Release-Point Measurement:</strong> NBA tracking measures closest-defender distance <em>at shot release</em>, not defender speed or trailing coverage. Off-screen relocation 3s and deep pull-ups often register as <code>4–6 ft (Open)</code> even when a defender is chasing hard—<code>ShotChart+Action</code> partially captures this via <code>ACTION_TYPE</code> and distance.</div>
           <div>• <strong>Season Aggregates (Not Shot-by-Shot):</strong> PBPStats location and NBA.com defender-distance datasets are season-to-date totals, not individual <code>(location, defender_distance)</code> shot pairs or game-by-game tracking logs.</div>
           <div>• <strong>Time Windows (L7 / L15 / L30):</strong> Only <code>Actual eFG%</code> updates to the selected window (via ESPN splits); <code>xeFG%</code> remains the season-to-date shot-diet baseline.</div>
           <div>• <strong>Small-Sample Noise:</strong> Single-game and small-sample shooting variance is high—use <code>Min FGA ≥ 100–150</code> for reliable Buy-Low / Sell-High signals.</div>
@@ -2065,6 +2076,10 @@
         if (sortBy === "opener") return b._openD - a._openD;
         if (sortBy === "harder") return a._dietD - b._dietD;
         if (sortBy === "easier") return b._dietD - a._dietD;
+        if (sortBy === "open_hi") return b.open_pct - a.open_pct;
+        if (sortBy === "open_lo") return a.open_pct - b.open_pct;
+        if (sortBy === "sq_hi") return b._sq27 - a._sq27;
+        if (sortBy === "sq_lo") return a._sq27 - b._sq27;
         if (sortBy === "sm_drop") return (a._smD ?? 99) - (b._smD ?? 99);
         return a._openD - b._openD;
       });
@@ -2236,12 +2251,14 @@
       if (!tbody) return;
       populateSqChips();
       const src = document.getElementById("sq-source")?.value || "sc_comb";
-      const useScComb = src === "sc_comb" && DATA.players.some(p => p.comb_sc_sq != null);
+      const useScCombRaw = src === "sc_comb_raw" && DATA.players.some(p => p.comb_sc_sq_raw != null);
+      const useScComb = (src === "sc_comb" || (src === "sc_comb_raw" && !useScCombRaw)) && DATA.players.some(p => p.comb_sc_sq != null);
       const useSc = src === "sc" && DATA.players.some(p => p.sc_sq != null);
-      const useComb = (src === "comb" || src === "comb_lin" || (src === "sc_comb" && !useScComb)) && DATA.players.some(p => p.comb_sq != null);
+      const useCombRaw = src === "comb_raw" && DATA.players.some(p => p.comb_sq_raw != null);
+      const useComb = (src === "comb" || src === "comb_lin" || (src === "comb_raw" && !useCombRaw) || (src === "sc_comb" && !useScComb)) && DATA.players.some(p => p.comb_sq != null);
       const useCombLin = src === "comb_lin" && DATA.players.some(p => p.comb_sq_lin != null);
-      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin" || src === "sc_comb") && !useComb && !useScComb)) && DATA.players.some(p => p.def_sq != null);
-      const hasDefCols = useScComb || useComb || useDef;
+      const useDef = (src === "def" || ((src === "comb" || src === "comb_lin" || src === "comb_raw" || src === "sc_comb" || src === "sc_comb_raw") && !useComb && !useCombRaw && !useScComb && !useScCombRaw)) && DATA.players.some(p => p.def_sq != null);
+      const hasDefCols = useScComb || useScCombRaw || useComb || useCombRaw || useDef;
       const win = document.getElementById("sq-window")?.value || "season";
       const filt = document.getElementById("sq-filter")?.value || "all";
       const minFga = Number(document.getElementById("sq-minfga")?.value ?? 100);
@@ -2276,7 +2293,7 @@
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Open% (4+ft)" : "0–2ft%") : "Rim%"}</th>
           <th class="py-2 px-2 text-right">${hasDefCols ? (sqCompact ? "Tight% (<4ft)" : "2–4ft%") : "Mid%"}</th>
           ${hasDefCols && !sqCompact ? `<th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
-          <th class="py-2 px-2 text-right">${useScComb || useComb ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
+          <th class="py-2 px-2 text-right">${useScComb || useScCombRaw || useComb || useCombRaw ? "Contest Δ" : (useDef ? "Loc xeFG%" : "3P%")}</th>
           ${showLocExtra ? `<th class="py-2 px-2 text-right">Rim%</th><th class="py-2 px-2 text-right">Mid%</th><th class="py-2 px-2 text-right">3P%</th>` : ""}
           ${showDefExtra ? `<th class="py-2 px-2 text-right">0–2ft%</th><th class="py-2 px-2 text-right">2–4ft%</th><th class="py-2 px-2 text-right">4–6ft%</th><th class="py-2 px-2 text-right">6+ft%</th>` : ""}
           <th class="py-2 px-3 text-center font-sans">Signal</th>
@@ -2292,12 +2309,13 @@
       }
 
       const getWinStats = p => {
-        const sqBase = useScComb ? p.comb_sc_sq : (useSc ? p.sc_sq : (useCombLin ? p.comb_sq_lin : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq))));
+        const sqBase = useScCombRaw ? p.comb_sc_sq_raw : (useScComb ? p.comb_sc_sq : (useSc ? p.sc_sq : (useCombLin ? p.comb_sq_lin : (useCombRaw ? p.comb_sq_raw : (useComb ? p.comb_sq : (useDef ? p.def_sq : p.sq))))));
         if (win === "season") {
           const rawFg = p.act_s ? p.act_s[2] : null;
+          if (useScCombRaw) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.comb_sc_sq_raw };
           if (useScComb) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.comb_sc_sq };
           if (useSc) return { fga: p.sc_fga || 0, efg: p.sc_efg, fg: rawFg, sq: p.sc_sq };
-          if (useComb) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
+          if (useComb || useCombRaw) return { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: sqBase };
           return useDef
             ? { fga: p.def_fga || 0, efg: p.def_efg, fg: rawFg, sq: p.def_sq }
             : { fga: p.sq_fga || 0, efg: p.efg, fg: rawFg, sq: p.sq };
@@ -2314,8 +2332,8 @@
         const ws = getWinStats(p);
         if (!ws || ws.sq == null || ws.efg == null || ws.fga < minFga) return null;
         const sm = ws.efg - ws.sq;
-        const baseSm = (useScComb || useSc) ? (p.sc_sm_26 ?? p.sm_26) : (useDef ? (p.def_sm_26 ?? p.sm_26) : p.sm_26);
-        const baseSq = (useScComb || useSc) ? (p.sc_sq_26 ?? p.sq_26) : (useDef ? (p.def_sq_26 ?? p.sq_26) : p.sq_26);
+        const baseSm = (useScComb || useScCombRaw || useSc) ? (p.sc_sm_26 ?? p.sm_26) : (useDef ? (p.def_sm_26 ?? p.sm_26) : p.sm_26);
+        const baseSq = (useScComb || useScCombRaw || useSc) ? (p.sc_sq_26 ?? p.sq_26) : (useDef ? (p.def_sq_26 ?? p.sq_26) : p.sq_26);
         const vsBase = baseSm != null ? sm - baseSm : null;
         const dietDelta = (baseSq != null) ? (ws.sq - baseSq) : null;
         const yVal = useBaseY ? (vsBase != null ? vsBase : sm) : sm;
@@ -2359,6 +2377,9 @@
         if (sortBy === "buy_base") return (a._vsBase ?? 99) - (b._vsBase ?? 99);
         if (sortBy === "hot") return b._sm - a._sm;
         if (sortBy === "sq") return b._sq - a._sq;
+        if (sortBy === "sq_lo") return a._sq - b._sq;
+        if (sortBy === "open_hi") return (b.open_pct ?? -1) - (a.open_pct ?? -1);
+        if (sortBy === "open_lo") return (a.open_pct ?? 99) - (b.open_pct ?? 99);
         if (sortBy === "efg") return b._efg - a._efg;
         return a._sm - b._sm;
       });
@@ -2380,7 +2401,8 @@
         const defBucketMid = hasDefCols && !sqCompact
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>`
           : "";
-        const c3 = useScComb || useComb ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0));
+        const relOpTip = p.rel_open_pct != null ? `Rel Open% vs shot profile: ${p.rel_open_pct >= 0 ? "+" : ""}${(p.rel_open_pct * 100).toFixed(1)}%` : "";
+        const c3 = useScComb || useComb ? fmtDelta(p.rel_contest_adj ?? p.contest_adj) : (useScCombRaw || useCombRaw ? fmtDelta(p.contest_adj) : (useDef ? pct(p.sq) : pct(p.three_pct || 0)));
         const extraCols = showLocExtra
           ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.rim_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.mid_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.three_pct)}</td>`
           : (showDefExtra ? `<td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d02_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d24_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d46_pct)}</td><td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${pct(p.d6p_pct)}</td>` : "");
@@ -2411,7 +2433,7 @@
           ${dietTd}
           ${openDeltaTd}
           <td class="py-1.5 px-2 text-right ${vbCol}">${fmtArrow(p._vsBase, thresh)}</td>
-          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]" title="${openTip}">${c1}${openArrow}</td>
+          <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]" title="${[openTip, relOpTip].filter(Boolean).join(" | ")}">${c1}${openArrow}</td>
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c2}</td>
           ${defBucketMid}
           <td class="py-1.5 px-2 text-right text-[var(--muted-foreground)]">${c3}</td>
@@ -2455,17 +2477,17 @@
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = muted; ctx.font = "11px sans-serif";
-      ctx.textAlign = "center"; ctx.fillText(useScComb ? "Combined Expected eFG% (ShotChart+Action + Def)" : (useSc ? "ShotChart Logistic xeFG% (Zone+Dist+Action+EOQ3)" : (useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Def)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")))), (pad.l + w - pad.r) / 2, h - 6);
+      ctx.textAlign = "center"; ctx.fillText(useScComb ? "Combined Expected eFG% (ShotChart+Action + Adj Open%)" : (useScCombRaw ? "Combined Expected eFG% (ShotChart+Action + Raw Open%)" : (useSc ? "ShotChart Logistic xeFG% (Zone+Dist+Action+EOQ3)" : (useCombLin ? "Combined Expected eFG% (Linear: Loc + Def)" : (useComb ? "Combined Expected eFG% (Log-Odds: Loc + Adj Open%)" : (useCombRaw ? "Combined Expected eFG% (Log-Odds: Loc + Raw Open%)" : (useDef ? "Defender-Adjusted Expected eFG% (NBA Tracking)" : "Shot Quality (PBPStats Location xeFG%)")))))), (pad.l + w - pad.r) / 2, h - 6);
       ctx.save(); ctx.translate(14, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText(useBaseY ? `${win === "season" ? "Season" : win.toUpperCase()} Shot Making Δ vs 25–26 Base` : `${win === "season" ? "Season" : win.toUpperCase()} Shot Making (eFG% − xeFG%)`, 0, 0); ctx.restore();
 
       // Directional axis cue labels along X and Y (adapts to selected source & Y-basis)
-      const xCueL = useScComb ? "← Tougher locations & actions / tighter defense"
-        : (useComb ? "← Tougher locations / tighter defense"
+      const xCueL = (useScComb || useScCombRaw) ? "← Tougher locations & actions / tighter defense"
+        : ((useComb || useCombRaw) ? "← Tougher locations / tighter defense"
           : (useDef ? "← Tighter defender contest"
             : (useSc ? "← Tougher shot locations & actions" : "← Tougher shot locations")));
-      const xCueR = useScComb ? "Easier locations & actions / more open →"
-        : (useComb ? "Easier locations / more open →"
+      const xCueR = (useScComb || useScCombRaw) ? "Easier locations & actions / more open →"
+        : ((useComb || useCombRaw) ? "Easier locations / more open →"
           : (useDef ? "More open looks →"
             : (useSc ? "Easier shot locations & actions →" : "Easier shot locations / rim looks →")));
       ctx.save();
