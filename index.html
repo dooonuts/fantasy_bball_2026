@@ -53,6 +53,22 @@
     .chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 3px 8px; border-radius: 6px; }
     .tip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); min-height: 18px; margin-bottom: 6px; }
     canvas { width: 100%; height: 470px; display: block; cursor: pointer; }
+    .mu-wrap { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .mu-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .mu-title { font-size: 14px; font-weight: 700; }
+    .mu-sub { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .mu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; }
+    .mu-card {
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+      cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .mu-card:hover { border-color: var(--primary); }
+    .mu-card.hi { border-color: var(--primary); background: rgba(56,189,248,0.10); }
+    .mu-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .mu-w { color: #10b981; }
+    .mu-l { color: #fb7185; }
+    .mu-t { color: var(--muted); }
+    .mu-cats { font-size: 10.5px; color: var(--muted); margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.35; }
   </style>
 </head>
 <body>
@@ -76,6 +92,7 @@
       <div id="chips" class="chips"></div>
       <div id="tip" class="tip">Hover or click any dot to inspect &amp; highlight a team</div>
       <canvas id="box-cv"></canvas>
+      <div id="matchups" class="mu-wrap"></div>
     </div>
   </div>
 
@@ -221,6 +238,40 @@
           ctx.fillText(t.ab, dx, cy - 10);
         });
       });
+      renderMatchups(teams);
+    }
+
+    function renderMatchups(teams) {
+      const box = document.getElementById("matchups");
+      if (!box) return;
+      const me = teams.find(t => t.id === primaryId) || teams[0];
+      let mw = 0, ml = 0, mt = 0;
+      const cards = teams.filter(o => o.id !== me.id).map(o => {
+        const wCats = [], lCats = [];
+        CATS.forEach(c => {
+          const mv = me.s[c], ov = o.s[c];
+          if (c === "TO") { if (mv < ov) wCats.push(c); else if (ov < mv) lCats.push(c); }
+          else { if (mv > ov) wCats.push(c); else if (ov > mv) lCats.push(c); }
+        });
+        const w = wCats.length, l = lCats.length;
+        if (w > l) mw++; else if (l > w) ml++; else mt++;
+        return { o, w, l, wCats, lCats };
+      }).sort((a, b) => (b.w - b.l) - (a.w - a.l) || b.w - a.w);
+      const pct = (((mw + 0.5 * mt) / Math.max(1, cards.length)) * 100).toFixed(1);
+      box.innerHTML = `
+        <div class="mu-head">
+          <div class="mu-title">${me.ab} Head-to-Head Matchups vs. League <span style="font-weight:400;font-size:12px;color:var(--muted)">(click any card to toggle on chart)</span></div>
+          <div class="mu-sub">All-Play: <strong>${mw}–${ml}${mt ? "–" + mt : ""}</strong> (${pct}%)</div>
+        </div>
+        <div class="mu-grid">${cards.map(({ o, w, l, wCats, lCats }) => {
+          const cls = w > l ? "mu-w" : (l > w ? "mu-l" : "mu-t");
+          const hi = sel.has(o.id) ? " hi" : "";
+          const detail = w >= l ? `W: ${wCats.join(" · ")}` : `L: ${lCats.join(" · ")}`;
+          return `<div class="mu-card${hi}" onclick="toggleTeam(${o.id})">
+            <div class="mu-row"><span>vs ${o.ab}</span><span class="${cls}">${w}–${l}</span></div>
+            <div class="mu-cats">${detail}</div>
+          </div>`;
+        }).join("")}</div>`;
     }
 
     document.getElementById("box-cv").addEventListener("mousemove", e => {
