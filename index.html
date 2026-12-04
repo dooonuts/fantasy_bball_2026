@@ -84,6 +84,7 @@
           <button onclick="setMode('act10')" id="m-act10" class="active">Actual Top-10</button>
           <button onclick="setMode('healthy')" id="m-healthy">Current Healthy</button>
           <button onclick="setMode('actual')" id="m-actual">2026–27 YTD</button>
+          <button onclick="toggleScale()" id="scale-btn" class="active" title="Toggle between per-player average (÷10) and team total">Per Player (÷10)</button>
           <button onclick="clearSel()">Clear</button>
           <button onclick="toggleTheme()" id="theme-btn">Light Mode</button>
         </div>
@@ -101,7 +102,7 @@
     const CATS = ["FG%","FT%","3PM","PTS","REB","AST","STL","BLK","TO"];
     const PAL = ["#10b981","#f59e0b","#ec4899","#8b5cf6","#06b6d4","#f97316","#84cc16","#ef4444"];
     let primaryId = D.myId;
-    let mode = "act10", sel = new Set([primaryId]), hoverTid = null, hits = [];
+    let mode = "act10", perPlayer = true, sel = new Set([primaryId]), hoverTid = null, hits = [];
     function initTeamSelect() {
       const upd = document.getElementById("last-upd");
       if (upd) upd.textContent = D.updatedAt ? ` · Last updated: ${D.updatedAt} CT` : "";
@@ -118,7 +119,15 @@
       draw();
     }
 
-    function fmtCat(c, v) { return c.includes("%") ? v.toFixed(3) : v.toFixed(1); }
+    function statVal(t, c) { return (perPlayer && !c.includes("%")) ? t.s[c] / 10 : t.s[c]; }
+    function fmtCat(c, v) { return c.includes("%") ? v.toFixed(3) : (perPlayer ? v.toFixed(2) : v.toFixed(1)); }
+    function toggleScale() {
+      perPlayer = !perPlayer;
+      const b = document.getElementById("scale-btn");
+      b.textContent = perPlayer ? "Per Player (÷10)" : "Team Total";
+      b.className = perPlayer ? "active" : "";
+      draw();
+    }
     function quant(arr, q) {
       const s = [...arr].sort((a,b)=>a-b), pos = (s.length-1)*q, b = Math.floor(pos), r = pos - b;
       return s[b+1] !== undefined ? s[b] + r*(s[b+1]-s[b]) : s[b];
@@ -182,7 +191,7 @@
 
       CATS.forEach((cat, rIdx) => {
         const cy = pad.t + (rIdx + 0.52) * rowH, rev = cat === "TO";
-        const vals = teams.map(t => t.s[cat]), st = catStats(vals);
+        const vals = teams.map(t => statVal(t, cat)), st = catStats(vals);
         const span = (st.max - st.min) || 1;
         const xMap = v => pad.l + ((rev ? (st.max - v) : (v - st.min)) / span) * plotW;
 
@@ -198,7 +207,7 @@
           const rk = ddt.r[cat];
           ctx.fillStyle = rk <= 6 ? "#10b981" : (rk <= 13 ? "#f59e0b" : "#ef4444");
           ctx.font = "11px monospace";
-          ctx.fillText(`${ddt.ab} ${fmtCat(cat, ddt.s[cat])} (#${rk})`, 4, cy + 12);
+          ctx.fillText(`${ddt.ab} ${fmtCat(cat, statVal(ddt, cat))} (#${rk})`, 4, cy + 12);
         }
         const xMin = xMap(rev ? st.max : st.min), xMax = xMap(rev ? st.min : st.max);
         const xWLo = xMap(rev ? st.wHi : st.wLo), xWHi = xMap(rev ? st.wLo : st.wHi);
@@ -214,16 +223,16 @@
         ctx.globalAlpha = 1; ctx.strokeStyle = c1; ctx.lineWidth = 1.5; ctx.strokeRect(xQ1, cy - bh/2, Math.max(2, xQ3-xQ1), bh);
         ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xMed, cy - bh/2); ctx.lineTo(xMed, cy + bh/2); ctx.stroke();
 
-        const sorted = [...teams].sort((a,b) => a.s[cat] - b.s[cat]);
+        const sorted = [...teams].sort((a,b) => statVal(a, cat) - statVal(b, cat));
         const lowT = rev ? sorted[sorted.length-1] : sorted[0];
         const highT = rev ? sorted[0] : sorted[sorted.length-1];
         ctx.fillStyle = muted; ctx.font = "10px monospace";
-        ctx.textAlign = "left"; ctx.fillText(`${lowT.ab} ${fmtCat(cat, lowT.s[cat])}`, xMin, cy + 17);
+        ctx.textAlign = "left"; ctx.fillText(`${lowT.ab} ${fmtCat(cat, statVal(lowT, cat))}`, xMin, cy + 17);
         ctx.textAlign = "center"; ctx.fillText(`Med ${fmtCat(cat, st.med)}`, xMed, cy + 17);
-        ctx.textAlign = "right"; ctx.fillText(`${highT.ab} ${fmtCat(cat, highT.s[cat])}`, xMax, cy + 17);
+        ctx.textAlign = "right"; ctx.fillText(`${highT.ab} ${fmtCat(cat, statVal(highT, cat))}`, xMax, cy + 17);
 
         sorted.forEach((t, idx) => {
-          const val = t.s[cat], dx = xMap(val), dy = cy + ((idx % 5) - 2) * 2.5;
+          const val = statVal(t, cat), dx = xMap(val), dy = cy + ((idx % 5) - 2) * 2.5;
           hits.push({ x: dx, y: dy, t, cat, val });
           if (hiSet.has(t.id)) return;
           ctx.beginPath(); ctx.arc(dx, dy, 3.2, 0, Math.PI*2);
@@ -231,7 +240,7 @@
         });
         sorted.forEach((t, idx) => {
           if (!hiSet.has(t.id)) return;
-          const val = t.s[cat], dx = xMap(val), dy = cy + ((idx % 5) - 2) * 2.5;
+          const val = statVal(t, cat), dx = xMap(val), dy = cy + ((idx % 5) - 2) * 2.5;
           const col = t.id === hoverTid && !sel.has(t.id) ? fg : teamColor(t.id);
           ctx.beginPath(); ctx.arc(dx, dy, 5.5, 0, Math.PI*2);
           ctx.fillStyle = col; ctx.fill();
