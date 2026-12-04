@@ -83,7 +83,6 @@
           <select id="my-team" onchange="setPrimaryTeam(Number(this.value))" title="Default team shown on the left"></select>
           <button onclick="setMode('act10')" id="m-act10" class="active">Actual Top-10</button>
           <button onclick="setMode('healthy')" id="m-healthy">Current Healthy</button>
-          <button onclick="setMode('actual')" id="m-actual">2026–27 YTD</button>
           <button onclick="toggleScale()" id="scale-btn" class="active" title="Toggle between per-player average (÷10) and team total">Per Player (÷10)</button>
           <button onclick="clearSel()">Clear</button>
           <button onclick="toggleTheme()" id="theme-btn">Light Mode</button>
@@ -142,7 +141,7 @@
     }
     function setMode(m) {
       mode = m;
-      ["act10","healthy","actual"].forEach(k => {
+      ["act10","healthy"].forEach(k => {
         document.getElementById("m-"+k).className = k === m ? "active" : "";
       });
       draw();
